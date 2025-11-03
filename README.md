@@ -1,73 +1,195 @@
-# React + TypeScript + Vite
+# Chronicler - ICS to Google Calendar Importer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A browser extension that imports .ics calendar files into Google Calendar via drag-and-drop.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Drag & Drop Interface**: Simply drag an .ics file into the extension popup
+- **Google Calendar Integration**: Automatically imports events to your Google Calendar
+- **Progress Tracking**: Real-time progress updates during import
+- **Error Handling**: Clear error messages and partial import support
+- **Multi-Browser Support**: Works on Chrome, Brave, and Firefox
 
-## React Compiler
+## Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **React 19** with TypeScript
+- **Tailwind CSS** for styling
+- **Vite** for building
+- **webextension-polyfill** for cross-browser compatibility
+- **ical.js** for parsing ICS files
+- **Manifest V3** for modern extension API
 
-## Expanding the ESLint configuration
+## Setup
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Prerequisites
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- Node.js 18+ installed
+- npm or pnpm
+- Google Cloud Project with Calendar API enabled
+- OAuth 2.0 Client ID configured
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+### Google Cloud Setup
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Create a new project or select an existing one
+3. Enable the Google Calendar API
+4. Create OAuth 2.0 credentials:
+   - Application type: Chrome Extension
+   - Add your extension ID (after first install)
+5. Copy your Client ID
+
+### Installation
+
+1. Clone the repository:
+   ```bash
+   git clone <repository-url>
+   cd chronicler
+   ```
+
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Update the OAuth Client ID in `manifest-chrome.json` and `manifest-firefox.json`:
+   ```json
+   "oauth2": {
+     "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+     ...
+   }
+   ```
+
+4. Generate icons:
+   ```bash
+   node generate-icons.mjs
+   ```
+
+5. Build the extension:
+   ```bash
+   # For Chrome/Brave
+   npm run build:chrome
+
+   # For Firefox
+   npm run build:firefox
+
+   # For both
+   npm run build
+   ```
+
+### Loading the Extension
+
+#### Chrome/Brave
+
+1. Open `chrome://extensions/` (or `brave://extensions/`)
+2. Enable "Developer mode"
+3. Click "Load unpacked"
+4. Select the `dist/chrome` directory
+
+#### Firefox
+
+1. Open `about:debugging#/runtime/this-firefox`
+2. Click "Load Temporary Add-on"
+3. Select `dist/firefox/manifest.json`
+
+## Development
+
+### Dev Mode
+
+Watch mode for development (rebuilds on file changes):
+
+```bash
+# Chrome/Brave
+npm run dev
+
+# Firefox
+npm run dev:firefox
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+After making changes, refresh the extension in your browser.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Project Structure
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
 ```
+chronicler/
+├── src/
+│   ├── App.tsx                  # Main UI component
+│   ├── background.ts            # Service worker/background script
+│   ├── types.ts                 # TypeScript interfaces
+│   ├── main.tsx                 # React entry point
+│   ├── index.css                # Tailwind imports
+│   └── utils/
+│       ├── browserApi.ts        # Browser API wrappers
+│       ├── icsParser.ts         # ICS file parser
+│       └── googleCalendar.ts    # Google Calendar API
+├── public/
+│   ├── icon-16.png
+│   ├── icon-48.png
+│   └── icon-128.png
+├── manifest-chrome.json         # Chrome manifest
+├── manifest-firefox.json        # Firefox manifest
+├── vite.config.ts               # Vite configuration
+└── tailwind.config.js           # Tailwind configuration
+```
+
+## Usage
+
+1. Click the Chronicler extension icon in your browser
+2. Drag and drop an .ics file onto the drop zone, or click to browse
+3. The extension will parse the file and show the number of events found
+4. Click the "Import" button
+5. Authenticate with Google (first time only)
+6. Wait for the import to complete
+
+## Architecture
+
+The extension follows the conventions outlined in `ai_instructions/CHROME_EXTENSION_GUIDE.md`:
+
+- **TypeScript Strict Mode**: Full type safety
+- **Functional React**: Hooks only, no class components
+- **Tailwind CSS**: Utility-first styling
+- **Browser API Isolation**: Browser APIs wrapped in `utils/browserApi.ts`
+- **Type Guards**: Proper message validation
+- **Cross-Browser**: Uses `webextension-polyfill` for compatibility
+
+## Permissions
+
+The extension requires the following permissions:
+
+- `storage`: Store authentication tokens
+- `identity`: OAuth authentication with Google
+- `https://www.googleapis.com/*`: Access Google Calendar API
+
+## Limitations
+
+- Google Calendar API has rate limits
+- Large .ics files (1000+ events) may take several minutes to import
+- OAuth token expires after 1 hour (will re-authenticate automatically)
+- Firefox requires the extension ID to be configured in manifest
+
+## Troubleshooting
+
+### Authentication Issues
+
+- Ensure your OAuth Client ID is correct in the manifest
+- Add the extension ID to your Google Cloud OAuth consent screen
+- Clear cached tokens: Right-click extension → Inspect → Console → Call `clearAuth()`
+
+### Build Errors
+
+- Delete `node_modules` and reinstall: `rm -rf node_modules && npm install`
+- Clear Vite cache: `rm -rf node_modules/.vite`
+- Ensure TypeScript is up to date: `npm install -D typescript@latest`
+
+### Extension Not Loading
+
+- Check that all icons are generated in the `public/` directory
+- Verify the manifest file exists in the dist directory
+- Check browser console for errors (F12)
+
+## Contributing
+
+Follow the coding standards in `ai_instructions/CHROME_EXTENSION_GUIDE.md` and `ai_instructions/QUICK_REFERENCE.md`.
+
+## License
+
+MIT

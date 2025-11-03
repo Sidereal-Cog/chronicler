@@ -1,35 +1,263 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { useState, useCallback, useRef } from 'react';
+import { Upload, Calendar, CheckCircle, XCircle, AlertCircle, Loader } from 'lucide-react';
+import { parseICSFile } from './utils/icsParser';
+import { importEventsToCalendar } from './utils/googleCalendar';
+import { getAuthToken } from './utils/browserApi';
+import type { ImportStatus, ParsedICS, ImportResult } from './types';
 
-function App() {
-  const [count, setCount] = useState(0)
+export const App = () => {
+  const [isDragging, setIsDragging] = useState(false);
+  const [status, setStatus] = useState<ImportStatus>({ status: 'idle', message: '' });
+  const [parsedData, setParsedData] = useState<ParsedICS | null>(null);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const files = Array.from(e.dataTransfer.files);
+    const icsFile = files.find(f => f.name.endsWith('.ics') || f.name.endsWith('.ical'));
+
+    if (icsFile) {
+      handleFile(icsFile);
+    } else {
+      setStatus({
+        status: 'error',
+        message: 'Please drop a valid .ics or .ical file'
+      });
+    }
+  }, []);
+
+  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      handleFile(file);
+    }
+  }, []);
+
+  const handleFile = async (file: File): Promise<void> => {
+    try {
+      // Reset state
+      setParsedData(null);
+      setImportResult(null);
+
+      // Parse ICS file
+      setStatus({
+        status: 'parsing',
+        message: 'Parsing calendar file...'
+      });
+
+      const parsed = await parseICSFile(file);
+      setParsedData(parsed);
+
+      setStatus({
+        status: 'idle',
+        message: `Found ${parsed.totalEvents} event${parsed.totalEvents !== 1 ? 's' : ''} in ${parsed.fileName}`
+      });
+    } catch (error) {
+      console.error('Error handling file:', error);
+      setStatus({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'Failed to parse file'
+      });
+    }
+  };
+
+  const handleImport = async (): Promise<void> => {
+    if (!parsedData) return;
+
+    try {
+      // Get auth token
+      setStatus({
+        status: 'authenticating',
+        message: 'Authenticating with Google...'
+      });
+
+      const token = await getAuthToken();
+
+      // Import events
+      setStatus({
+        status: 'importing',
+        message: 'Importing events to Google Calendar...',
+        progress: 0,
+        total: parsedData.totalEvents
+      });
+
+      const result = await importEventsToCalendar(
+        parsedData.events,
+        token,
+        'primary',
+        (current, total) => {
+          setStatus({
+            status: 'importing',
+            message: `Importing events (${current}/${total})...`,
+            progress: current,
+            total
+          });
+        }
+      );
+
+      setImportResult(result);
+
+      if (result.success) {
+        setStatus({
+          status: 'complete',
+          message: `Successfully imported ${result.imported} event${result.imported !== 1 ? 's' : ''}!`
+        });
+      } else {
+        setStatus({
+          status: 'error',
+          message: `Imported ${result.imported} events, ${result.failed} failed`
+        });
+      }
+    } catch (error) {
+      console.error('Import error:', error);
+      setStatus({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'Failed to import events'
+      });
+    }
+  };
+
+  const handleClickUpload = (): void => {
+    fileInputRef.current?.click();
+  };
+
+  const getStatusIcon = (): React.ReactElement => {
+    switch (status.status) {
+      case 'parsing':
+      case 'authenticating':
+      case 'importing':
+        return <Loader className="w-5 h-5 animate-spin text-primary-500" />;
+      case 'complete':
+        return <CheckCircle className="w-5 h-5 text-green-500" />;
+      case 'error':
+        return <XCircle className="w-5 h-5 text-red-500" />;
+      default:
+        return <AlertCircle className="w-5 h-5 text-gray-400" />;
+    }
+  };
+
+  const isProcessing = ['parsing', 'authenticating', 'importing'].includes(status.status);
 
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
+    <div className="w-96 min-h-[500px] bg-gray-50 flex flex-col">
+      {/* Header */}
+      <div className="bg-primary-600 text-white p-4">
+        <div className="flex items-center gap-2">
+          <Calendar className="w-6 h-6" />
+          <h1 className="text-lg font-semibold">Chronicler</h1>
+        </div>
+        <p className="text-sm text-primary-100 mt-1">Import .ics files to Google Calendar</p>
       </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
+
+      {/* Main Content */}
+      <div className="flex-1 p-4 flex flex-col gap-4">
+        {/* Drop Zone */}
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onClick={handleClickUpload}
+          className={`
+            border-2 border-dashed rounded-lg p-8 text-center cursor-pointer
+            transition-colors duration-200
+            ${isDragging
+              ? 'border-primary-500 bg-primary-50'
+              : 'border-gray-300 bg-white hover:border-primary-400 hover:bg-primary-50'
+            }
+            ${isProcessing ? 'pointer-events-none opacity-50' : ''}
+          `}
+        >
+          <Upload className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+          <p className="text-sm font-medium text-gray-700 mb-1">
+            Drop your .ics file here
+          </p>
+          <p className="text-xs text-gray-500">
+            or click to browse
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".ics,.ical"
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+        </div>
+
+        {/* Status Message */}
+        {status.message && (
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-white border border-gray-200">
+            {getStatusIcon()}
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-gray-700">{status.message}</p>
+              {status.progress !== undefined && status.total !== undefined && (
+                <div className="mt-2">
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div
+                      className="bg-primary-500 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${(status.progress / status.total) * 100}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Import Results */}
+        {importResult && importResult.errors && importResult.errors.length > 0 && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 max-h-32 overflow-y-auto">
+            <p className="text-sm font-medium text-red-800 mb-2">Errors:</p>
+            <ul className="text-xs text-red-700 space-y-1">
+              {importResult.errors.map((error, i) => (
+                <li key={i} className="truncate" title={error}>• {error}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Import Button */}
+        {parsedData && status.status !== 'complete' && (
+          <button
+            onClick={handleImport}
+            disabled={isProcessing}
+            className={`
+              w-full py-3 px-4 rounded-lg font-medium text-white
+              transition-colors duration-200
+              ${isProcessing
+                ? 'bg-gray-400 cursor-not-allowed'
+                : 'bg-primary-600 hover:bg-primary-700 active:bg-primary-800'
+              }
+            `}
+          >
+            {isProcessing ? 'Processing...' : `Import ${parsedData.totalEvents} Event${parsedData.totalEvents !== 1 ? 's' : ''}`}
+          </button>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="p-3 bg-gray-100 border-t border-gray-200">
+        <p className="text-xs text-gray-600 text-center">
+          Drag & drop or select an .ics calendar file to import
         </p>
       </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
-}
+    </div>
+  );
+};
 
-export default App
+export default App;
