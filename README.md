@@ -51,13 +51,31 @@ A browser extension that imports .ics calendar files into Google Calendar via dr
    npm install
    ```
 
-3. Update the OAuth Client ID in `manifest-chrome.json` and `manifest-firefox.json`:
-   ```json
-   "oauth2": {
-     "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
-     ...
-   }
-   ```
+3. Configure OAuth Client ID - **Choose one approach:**
+
+   **Option A: Direct in manifest (Recommended - simpler)**
+   - Edit `manifest-chrome.json` and replace `YOUR_CLIENT_ID`:
+     ```json
+     "oauth2": {
+       "client_id": "123456-abc.apps.googleusercontent.com",
+       ...
+     }
+     ```
+   - ✅ Safe to commit (Client ID is public)
+   - ✅ Simpler setup
+   - ✅ Works immediately
+
+   **Option B: Environment variable (Optional - for multiple environments)**
+   - Copy `.env.example` to `.env`:
+     ```bash
+     cp .env.example .env
+     ```
+   - Edit `.env` and add your Client ID:
+     ```
+     VITE_OAUTH_CLIENT_ID=123456-abc.apps.googleusercontent.com
+     ```
+   - ⚠️ `.env` is gitignored, won't be committed
+   - ℹ️ Build process will inject it automatically
 
 4. Generate icons:
    ```bash
@@ -158,6 +176,39 @@ The extension requires the following permissions:
 - `storage`: Store authentication tokens
 - `identity`: OAuth authentication with Google
 - `https://www.googleapis.com/*`: Access Google Calendar API
+
+## Security
+
+### Is the Client ID Safe to Commit?
+
+**Yes!** ✅ The OAuth Client ID is safe to include in your repository because:
+
+1. **It's a public identifier, not a secret**
+   - Client ID = identifies your app (public)
+   - Client Secret = authenticates your app (secret - extensions don't use this)
+
+2. **Chrome extensions use a simplified OAuth flow**
+   - No Client Secret required
+   - Security comes from extension ID restrictions
+   - Users must explicitly grant consent
+
+3. **Anyone who installs your extension can see it anyway**
+   - The manifest.json is visible in the extension files
+   - It's meant to be public information
+
+4. **Google's security protections**
+   - Client ID is restricted to your specific extension ID
+   - Only your extension can use that Client ID
+   - Users approve scopes on OAuth consent screen
+   - You can revoke access at any time in Google Cloud Console
+
+### What IS Secret?
+
+- **Never commit**: OAuth Client Secrets (not used in extensions)
+- **Never commit**: API keys with write access
+- **Never commit**: User tokens or credentials
+
+The `.env` approach is optional for managing multiple environments, not required for security.
 
 ## Limitations
 

@@ -1,12 +1,15 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
-import { copyFileSync, mkdirSync, existsSync } from 'fs';
+import { copyFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'fs';
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const isFirefox = mode.includes('firefox');
   const isDev = mode.includes('development');
+
+  // Load env variables
+  const env = loadEnv(mode, process.cwd(), '');
 
   return {
     plugins: [
@@ -23,8 +26,21 @@ export default defineConfig(({ mode }) => {
               mkdirSync(outDir, { recursive: true });
             }
 
-            // Copy manifest
-            copyFileSync(manifestSrc, `${outDir}/manifest.json`);
+            // Read, process, and write manifest with env variable substitution
+            let manifestContent = readFileSync(manifestSrc, 'utf-8');
+
+            // Replace client ID if env variable is set
+            if (env.VITE_OAUTH_CLIENT_ID) {
+              manifestContent = manifestContent.replace(
+                'YOUR_CLIENT_ID.apps.googleusercontent.com',
+                env.VITE_OAUTH_CLIENT_ID
+              );
+              console.log(`✓ Injected OAuth Client ID into manifest`);
+            } else {
+              console.warn('⚠ VITE_OAUTH_CLIENT_ID not found in .env - using placeholder');
+            }
+
+            writeFileSync(`${outDir}/manifest.json`, manifestContent);
             console.log(`Copied ${manifestSrc} to ${outDir}/manifest.json`);
 
             // Copy icons
