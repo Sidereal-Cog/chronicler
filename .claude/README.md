@@ -10,6 +10,9 @@ This directory contains project-specific configuration and instructions for Clau
 ├── instructions.md        # Main instructions for Claude
 ├── context.md             # Project context and decisions
 ├── preferences.json       # Behavior and style preferences
+├── guides/                # Comprehensive reference documentation
+│   ├── chrome-extension-guide.md
+│   └── quick-reference.md
 ├── commands/              # Custom slash commands
 │   ├── build.md
 │   ├── build-chrome.md
@@ -52,6 +55,36 @@ Machine-readable preferences for Claude's behavior:
 - Git settings
 - Todo list preferences
 - Documentation preferences
+
+## Comprehensive Guides
+
+The `guides/` subdirectory contains detailed reference documentation:
+
+### `guides/chrome-extension-guide.md`
+Complete development guide covering:
+- Tech stack standards (React 19, TypeScript, Tailwind CSS, Vite, Manifest V3)
+- Recommended libraries and tools
+- Detailed project structure template
+- Code style standards and best practices
+- Multi-browser support patterns
+- Architecture patterns and common gotchas
+- Testing standards and debugging tips
+
+### `guides/quick-reference.md`
+Fast reference guide with:
+- Pre-commit checklist
+- Common code patterns (Browser API calls, storage, message passing)
+- Common gotchas and what to avoid
+- Troubleshooting section
+- File structure template
+- Testing quick start
+- Performance and pre-release checklists
+
+**Use these guides when:**
+- Learning the project's coding standards
+- Looking up common patterns and solutions
+- Troubleshooting issues
+- Checking pre-commit or pre-release requirements
 
 ## Custom Slash Commands
 
@@ -145,6 +178,12 @@ Claude: [References preferences.json and instructions.md]
 - New reusable workflows identified
 - Existing templates need improvement
 
+**guides/:**
+- Tech stack or architecture patterns change
+- New best practices discovered
+- Common patterns or gotchas identified
+- Reference documentation needs updating
+
 ### How to Update
 
 1. Edit the relevant file(s)
@@ -162,8 +201,8 @@ Claude: [References preferences.json and instructions.md]
 
 ## Related Documentation
 
-- `ai_instructions/CHROME_EXTENSION_GUIDE.md` - Complete Chrome extension guide
-- `ai_instructions/QUICK_REFERENCE.md` - Quick patterns and troubleshooting
+- [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) - Complete Chrome extension guide
+- [.claude/guides/quick-reference.md](.claude/guides/quick-reference.md) - Quick patterns and troubleshooting
 - `README.md` - User-facing project documentation
 
 ## Questions?

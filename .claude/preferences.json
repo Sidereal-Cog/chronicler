@@ -14,7 +14,6 @@
   "codeStyle": {
     "typescript": {
       "strict": true,
-      "noAnyTypes": true,
       "explicitReturnTypes": true,
       "useTypeGuards": true
     },

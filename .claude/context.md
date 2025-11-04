@@ -30,6 +30,10 @@ A browser extension that allows users to import .ics calendar files into Google 
 - **Chrome Identity API** - OAuth2 authentication
 - **Google Calendar API** - Import events
 
+**For comprehensive tech stack details and patterns, see:**
+- [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) - Complete development standards
+- [.claude/guides/quick-reference.md](.claude/guides/quick-reference.md) - Common patterns and troubleshooting
+
 ## Architecture Decisions
 
 ### Why Manifest V3?

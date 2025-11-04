@@ -7,8 +7,10 @@ Chronicler is a browser extension (Chrome, Brave, Firefox) that imports .ics cal
 ## Code Style & Conventions
 
 This project follows strict conventions outlined in:
-- `ai_instructions/CHROME_EXTENSION_GUIDE.md` - Complete development guide
-- `ai_instructions/QUICK_REFERENCE.md` - Quick patterns and troubleshooting
+- [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) - Complete development guide
+- [.claude/guides/quick-reference.md](.claude/guides/quick-reference.md) - Quick patterns and troubleshooting
+
+For detailed information, see the comprehensive guides in [.claude/guides/](.claude/guides/)
 
 ### Key Requirements
 
@@ -129,13 +131,15 @@ chronicler/
 │       └── googleCalendar.ts # Calendar API
 ├── manifest-chrome.json
 ├── manifest-firefox.json
-├── ai_instructions/         # Main coding guidelines
-└── .claude/                 # This directory
+└── .claude/                 # Configuration & guides
+    ├── guides/              # Comprehensive reference docs
+    ├── commands/            # Slash commands
+    └── prompts/             # Task templates
 ```
 
 ## When in Doubt
 
-1. Check `ai_instructions/CHROME_EXTENSION_GUIDE.md` first
-2. Reference `ai_instructions/QUICK_REFERENCE.md` for patterns
+1. Check [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) first
+2. Reference [.claude/guides/quick-reference.md](.claude/guides/quick-reference.md) for patterns
 3. Ask the user before making significant changes
 4. Prioritize simplicity over cleverness
