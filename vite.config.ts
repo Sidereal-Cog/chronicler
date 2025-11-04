@@ -29,15 +29,34 @@ export default defineConfig(({ mode }) => {
             // Read, process, and write manifest with env variable substitution
             let manifestContent = readFileSync(manifestSrc, 'utf-8');
 
-            // Replace client ID if env variable is set
-            if (env.VITE_OAUTH_CLIENT_ID) {
+            // Select the appropriate Client ID based on build mode
+            let clientId: string | undefined;
+            if (isDev) {
+              clientId = env.VITE_OAUTH_CLIENT_ID_DEV;
+              if (clientId) {
+                console.log(`✓ Using development OAuth Client ID`);
+              }
+            } else {
+              clientId = env.VITE_OAUTH_CLIENT_ID_PROD;
+              if (clientId) {
+                console.log(`✓ Using production OAuth Client ID`);
+              }
+            }
+
+            // Fallback to single Client ID for backwards compatibility
+            if (!clientId && env.VITE_OAUTH_CLIENT_ID) {
+              clientId = env.VITE_OAUTH_CLIENT_ID;
+              console.log(`✓ Using VITE_OAUTH_CLIENT_ID (legacy)`);
+            }
+
+            // Replace Client ID in manifest
+            if (clientId) {
               manifestContent = manifestContent.replace(
                 'YOUR_CLIENT_ID.apps.googleusercontent.com',
-                env.VITE_OAUTH_CLIENT_ID
+                clientId
               );
-              console.log(`✓ Injected OAuth Client ID into manifest`);
             } else {
-              console.warn('⚠ VITE_OAUTH_CLIENT_ID not found in .env - using placeholder');
+              console.warn(`⚠ No OAuth Client ID found in .env for ${isDev ? 'development' : 'production'} mode - using placeholder`);
             }
 
             writeFileSync(`${outDir}/manifest.json`, manifestContent);

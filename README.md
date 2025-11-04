@@ -33,10 +33,22 @@ A browser extension that imports .ics calendar files into Google Calendar via dr
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project or select an existing one
 3. Enable the Google Calendar API
-4. Create OAuth 2.0 credentials:
+4. Configure OAuth consent screen (see detailed steps in FAQ below)
+5. Create **two** OAuth 2.0 Client IDs:
+
+   **Development Client ID:**
    - Application type: Chrome Extension
-   - Add your extension ID (after first install)
-5. Copy your Client ID
+   - Name: "Chronicler Dev"
+   - Application ID: Your unpacked extension ID (get from chrome://extensions after loading)
+   - Copy the Client ID → This is your `VITE_OAUTH_CLIENT_ID_DEV`
+
+   **Production Client ID:**
+   - Application type: Chrome Extension
+   - Name: "Chronicler Prod"
+   - Application ID: Your production extension ID (from Chrome Web Store or production unpacked)
+   - Copy the Client ID → This is your `VITE_OAUTH_CLIENT_ID_PROD`
+
+   **Note:** If you only have one environment, you can create just one Client ID and use it for both.
 
 ### Installation
 
@@ -65,17 +77,25 @@ A browser extension that imports .ics calendar files into Google Calendar via dr
    - ✅ Simpler setup
    - ✅ Works immediately
 
-   **Option B: Environment variable (Optional - for multiple environments)**
+   **Option B: Environment variable (Recommended - for dev + prod)**
    - Copy `.env.example` to `.env`:
      ```bash
      cp .env.example .env
      ```
-   - Edit `.env` and add your Client ID:
+   - Edit `.env` and add **both** Client IDs:
      ```
-     VITE_OAUTH_CLIENT_ID=123456-abc.apps.googleusercontent.com
+     VITE_OAUTH_CLIENT_ID_DEV=your-dev-client-id.apps.googleusercontent.com
+     VITE_OAUTH_CLIENT_ID_PROD=your-prod-client-id.apps.googleusercontent.com
      ```
+   - ✅ Separate Client IDs for dev and production
+   - ✅ Build automatically uses correct ID based on mode
    - ⚠️ `.env` is gitignored, won't be committed
-   - ℹ️ Build process will inject it automatically
+   - ℹ️ Dev builds use `_DEV`, production builds use `_PROD`
+
+   **Why two Client IDs?**
+   - Unpacked extensions (dev) get a different extension ID than published extensions
+   - Google OAuth requires Client IDs to be restricted to specific extension IDs
+   - You need one Client ID for your dev extension ID, another for production
 
 4. Generate icons:
    ```bash
