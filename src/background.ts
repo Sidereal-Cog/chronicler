@@ -10,6 +10,21 @@ browser.runtime.onInstalled.addListener(() => {
   console.log('Chronicler extension installed');
 });
 
+// Handle extension icon clicks - open in new window
+browser.action.onClicked.addListener(async () => {
+  try {
+    await browser.windows.create({
+      url: browser.runtime.getURL('index.html'),
+      type: 'popup',
+      width: 450,
+      height: 650,
+      focused: true
+    });
+  } catch (error) {
+    console.error('Failed to create window:', error);
+  }
+});
+
 // Handle messages from popup
 browser.runtime.onMessage.addListener((message: unknown): Promise<BackgroundResponse> | undefined => {
   // Type guard for message validation
@@ -29,6 +44,9 @@ browser.runtime.onMessage.addListener((message: unknown): Promise<BackgroundResp
     case 'CLEAR_AUTH':
       return handleClearAuth();
 
+    case 'CHECK_AUTH_STATUS':
+      return handleCheckAuthStatus();
+
     case 'IMPORT_EVENTS':
       return handleImportEvents(msg.payload);
 
@@ -42,25 +60,66 @@ browser.runtime.onMessage.addListener((message: unknown): Promise<BackgroundResp
 
 async function handleGetAuthToken(): Promise<BackgroundResponse> {
   try {
-    // Use Chrome identity API to get OAuth token
-    // Type assertion needed as identity API is not in polyfill types yet
-    const browserWithIdentity = browser as typeof browser & {
-      identity: {
-        getAuthToken: (details: { interactive: boolean }) => Promise<string>;
-      };
-    };
+    // Use launchWebAuthFlow for MV3 (more flexible than getAuthToken)
+    if (typeof chrome !== 'undefined' && chrome.identity) {
+      // Get manifest to read Client ID
+      const manifest = chrome.runtime.getManifest();
+      const clientId = manifest.oauth2?.client_id;
 
-    const token = await browserWithIdentity.identity.getAuthToken({ interactive: true });
+      if (!clientId) {
+        return {
+          success: false,
+          error: 'OAuth client ID not configured in manifest'
+        };
+      }
 
-    if (token) {
-      return {
-        success: true,
-        data: token
-      };
+      // Get redirect URI (extension's chromiumapp.org URL)
+      const redirectUri = chrome.identity.getRedirectURL();
+
+      // Construct OAuth URL
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authUrl.searchParams.set('client_id', clientId);
+      authUrl.searchParams.set('response_type', 'token'); // Use implicit flow for extensions
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('scope', manifest.oauth2?.scopes?.join(' ') || 'https://www.googleapis.com/auth/calendar');
+
+      // Launch web auth flow
+      const responseUrl = await chrome.identity.launchWebAuthFlow({
+        url: authUrl.toString(),
+        interactive: true
+      });
+
+      if (responseUrl) {
+        // Parse access token from redirect URL fragment
+        const urlObj = new URL(responseUrl);
+        const params = new URLSearchParams(urlObj.hash.substring(1)); // Remove # and parse
+        const accessToken = params.get('access_token');
+
+        if (accessToken) {
+          // Store token for future auth checks
+          await browser.storage.local.set({ access_token: accessToken });
+
+          return {
+            success: true,
+            data: accessToken
+          };
+        } else {
+          return {
+            success: false,
+            error: 'No access token in response'
+          };
+        }
+      } else {
+        return {
+          success: false,
+          error: 'No response from auth flow'
+        };
+      }
     } else {
+      // Fallback for Firefox (not yet implemented)
       return {
         success: false,
-        error: 'Failed to obtain auth token'
+        error: 'Identity API not available'
       };
     }
   } catch (error) {
@@ -74,21 +133,8 @@ async function handleGetAuthToken(): Promise<BackgroundResponse> {
 
 async function handleClearAuth(): Promise<BackgroundResponse> {
   try {
-    // Type assertion needed as identity API is not in polyfill types yet
-    const browserWithIdentity = browser as typeof browser & {
-      identity: {
-        getAuthToken: (details: { interactive: boolean }) => Promise<string>;
-        removeCachedAuthToken: (details: { token: string }) => Promise<void>;
-      };
-    };
-
-    // Get current token
-    const token = await browserWithIdentity.identity.getAuthToken({ interactive: false });
-
-    if (token) {
-      // Remove cached token
-      await browserWithIdentity.identity.removeCachedAuthToken({ token });
-    }
+    // With launchWebAuthFlow, we need to clear stored tokens
+    await browser.storage.local.remove('access_token');
 
     return {
       success: true
@@ -98,6 +144,26 @@ async function handleClearAuth(): Promise<BackgroundResponse> {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
+    };
+  }
+}
+
+async function handleCheckAuthStatus(): Promise<BackgroundResponse> {
+  try {
+    // Check if we have a stored access token
+    const result = await browser.storage.local.get('access_token');
+    const hasToken = !!result.access_token;
+
+    return {
+      success: true,
+      data: hasToken
+    };
+  } catch (error) {
+    // No token available - user needs to authenticate
+    console.log('No auth token available:', error);
+    return {
+      success: true,
+      data: false
     };
   }
 }
