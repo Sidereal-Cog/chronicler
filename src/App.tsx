@@ -1,16 +1,33 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, Calendar, CheckCircle, XCircle, AlertCircle, Loader } from 'lucide-react';
 import { parseICSFile } from './utils/icsParser';
 import { importEventsToCalendar } from './utils/googleCalendar';
-import { getAuthToken } from './utils/browserApi';
-import type { ImportStatus, ParsedICS, ImportResult } from './types';
+import { getAuthToken, checkAuthStatus } from './utils/browserApi';
+import { LoginScreen } from './components/LoginScreen';
+import type { ImportStatus, ParsedICS, ImportResult, AuthState } from './types';
 
 export const App = () => {
+  const [authState, setAuthState] = useState<AuthState>('checking');
   const [isDragging, setIsDragging] = useState(false);
   const [status, setStatus] = useState<ImportStatus>({ status: 'idle', message: '' });
   const [parsedData, setParsedData] = useState<ParsedICS | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Check auth status on component mount
+  useEffect(() => {
+    const checkAuth = async (): Promise<void> => {
+      try {
+        const isAuthenticated = await checkAuthStatus();
+        setAuthState(isAuthenticated ? 'authenticated' : 'unauthenticated');
+      } catch (error) {
+        console.error('Error checking auth status:', error);
+        setAuthState('unauthenticated');
+      }
+    };
+
+    checkAuth();
+  }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -137,6 +154,10 @@ export const App = () => {
     fileInputRef.current?.click();
   };
 
+  const handleLoginSuccess = (): void => {
+    setAuthState('authenticated');
+  };
+
   const getStatusIcon = (): React.ReactElement => {
     switch (status.status) {
       case 'parsing':
@@ -154,8 +175,26 @@ export const App = () => {
 
   const isProcessing = ['parsing', 'authenticating', 'importing'].includes(status.status);
 
+  // Show loading state while checking auth
+  if (authState === 'checking') {
+    return (
+      <div className="w-full h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <Loader className="w-8 h-8 animate-spin text-primary-600 mx-auto mb-3" />
+          <p className="text-sm text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show login screen if not authenticated
+  if (authState === 'unauthenticated') {
+    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  // Show main drag/drop interface if authenticated
   return (
-    <div className="w-96 min-h-[500px] bg-gray-50 flex flex-col">
+    <div className="w-full h-screen bg-gray-50 flex flex-col">
       {/* Header */}
       <div className="bg-primary-600 text-white p-4">
         <div className="flex items-center gap-2">
@@ -174,6 +213,7 @@ export const App = () => {
           onDrop={handleDrop}
           onClick={handleClickUpload}
           className={`
+            flex-1 flex flex-col items-center justify-center
             border-2 border-dashed rounded-lg p-8 text-center cursor-pointer
             transition-colors duration-200
             ${isDragging

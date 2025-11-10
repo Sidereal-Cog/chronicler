@@ -53,8 +53,10 @@ export interface ImportStatus {
   total?: number;
 }
 
+export type AuthState = 'checking' | 'authenticated' | 'unauthenticated' | 'error';
+
 export interface BackgroundMessage {
-  type: 'IMPORT_EVENTS' | 'GET_AUTH_TOKEN' | 'CLEAR_AUTH';
+  type: 'IMPORT_EVENTS' | 'GET_AUTH_TOKEN' | 'CLEAR_AUTH' | 'CHECK_AUTH_STATUS';
   payload?: unknown;
 }
 

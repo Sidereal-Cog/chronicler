@@ -3,6 +3,20 @@ import type { BackgroundMessage, BackgroundResponse } from '../types';
 
 // Browser API wrapper functions - isolates browser APIs from React components
 
+export const checkAuthStatus = async (): Promise<boolean> => {
+  const response = await browser.runtime.sendMessage({
+    type: 'CHECK_AUTH_STATUS'
+  } as BackgroundMessage);
+
+  const result = response as BackgroundResponse;
+
+  if (result.success && typeof result.data === 'boolean') {
+    return result.data;
+  } else {
+    return false;
+  }
+};
+
 export const getAuthToken = async (): Promise<string> => {
   const response = await browser.runtime.sendMessage({
     type: 'GET_AUTH_TOKEN'
