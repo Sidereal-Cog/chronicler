@@ -42,7 +42,6 @@
   },
 
   "git": {
-    "branch": "claude/vite-react-calendar-extension-011CUk23a2e7u35jAK9CPE7B",
     "commitStyle": "detailed",
     "autoCommit": false,
     "autoPush": false

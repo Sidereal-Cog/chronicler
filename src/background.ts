@@ -50,6 +50,12 @@ browser.runtime.onMessage.addListener((message: unknown): Promise<BackgroundResp
     case 'IMPORT_EVENTS':
       return handleImportEvents(msg.payload);
 
+    case 'GET_USER_PROFILE':
+      return handleGetUserProfile();
+
+    case 'GET_CALENDARS':
+      return handleGetCalendars();
+
     default:
       return Promise.resolve({
         success: false,
@@ -181,6 +187,90 @@ async function handleImportEvents(payload: unknown): Promise<BackgroundResponse>
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown import error'
+    };
+  }
+}
+
+async function handleGetUserProfile(): Promise<BackgroundResponse> {
+  try {
+    // Get stored access token
+    const result = await browser.storage.local.get('access_token');
+    const accessToken = result.access_token;
+
+    if (!accessToken) {
+      return {
+        success: false,
+        error: 'Not authenticated'
+      };
+    }
+
+    // Fetch user profile from Google OAuth2 API
+    const response = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: {
+        'Authorization': `Bearer ${accessToken}`
+      }
+    });
+
+    if (!response.ok) {
+      return {
+        success: false,
+        error: `Failed to fetch user profile: ${response.statusText}`
+      };
+    }
+
+    const userProfile = await response.json();
+
+    return {
+      success: true,
+      data: userProfile
+    };
+  } catch (error) {
+    console.error('Get user profile error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error'
+    };
+  }
+}
+
+async function handleGetCalendars(): Promise<BackgroundResponse> {
+  try {
+    // Get stored access token
+    const result = await browser.storage.local.get('access_token');
+    const accessToken = result.access_token;
+
+    if (!accessToken) {
+      return {
+        success: false,
+        error: 'Not authenticated'
+      };
+    }
+
+    // Fetch calendar list from Google Calendar API
+    const response = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+      headers: {
+        'Authorization': `Bearer ${accessToken}`
+      }
+    });
+
+    if (!response.ok) {
+      return {
+        success: false,
+        error: `Failed to fetch calendars: ${response.statusText}`
+      };
+    }
+
+    const data = await response.json();
+
+    return {
+      success: true,
+      data: data.items || []
+    };
+  } catch (error) {
+    console.error('Get calendars error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error'
     };
   }
 }

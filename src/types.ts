@@ -55,8 +55,20 @@ export interface ImportStatus {
 
 export type AuthState = 'checking' | 'authenticated' | 'unauthenticated' | 'error';
 
+export interface UserProfile {
+  email: string;
+  name?: string;
+  picture?: string;
+}
+
+export interface Calendar {
+  id: string;
+  summary: string;
+  primary?: boolean;
+}
+
 export interface BackgroundMessage {
-  type: 'IMPORT_EVENTS' | 'GET_AUTH_TOKEN' | 'CLEAR_AUTH' | 'CHECK_AUTH_STATUS';
+  type: 'IMPORT_EVENTS' | 'GET_AUTH_TOKEN' | 'CLEAR_AUTH' | 'CHECK_AUTH_STATUS' | 'GET_USER_PROFILE' | 'GET_CALENDARS';
   payload?: unknown;
 }
 
