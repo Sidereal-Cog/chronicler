@@ -141,6 +141,49 @@ chronicler/
     └── prompts/             # Task templates
 ```
 
+## Testing
+
+### Setup
+- `tests/unit/` - Utility and service tests
+- `tests/components/` - React component tests
+- `tests/setup.ts` - Global test config (browser API mocks only)
+- **No global Firebase mocks** - Each test file manages its own
+
+### Pattern
+```typescript
+// 1. Mock BEFORE imports
+vi.mock('../../src/firebaseConfig', () => ({
+  db: {}, auth: { currentUser: null }
+}));
+
+// 2. Import AFTER mocks
+const { myFunction } = await import('../../src/myModule');
+
+// 3. Use promise-based assertions
+const element = await screen.findByText('Expected');
+expect(element).toBeInTheDocument();
+```
+
+### Common Gotchas
+- Use `findBy` queries, not `getBy` + `waitFor`
+- Wrap React state changes in `act()`
+- Use `vi.spyOn()` for browser module properties (read-only)
+- Restore auth mocks in `afterEach` for auth integration tests
+
+## Build & Test Workflow
+
+```bash
+# Test
+npm test                     # Watch mode
+npm run test:run             # CI mode
+npm run test:coverage        # Coverage report
+npm run test:ui              # Interactive UI
+
+# Package
+npm run package              # Build + create release zips
+```
+
+
 ## When in Doubt
 
 1. Check [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) first
