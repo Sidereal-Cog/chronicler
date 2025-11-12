@@ -1,10 +1,11 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Upload, Calendar, CheckCircle, XCircle, AlertCircle, Loader } from 'lucide-react';
+import { Upload, Calendar, CheckCircle, XCircle, AlertCircle, Loader, Settings, LogOut } from 'lucide-react';
 import { parseICSFile } from './utils/icsParser';
 import { importEventsToCalendar } from './utils/googleCalendar';
-import { getAuthToken, checkAuthStatus } from './utils/browserApi';
+import { getAuthToken, checkAuthStatus, getDefaultCalendar, clearAuth } from './utils/browserApi';
 import { LoginScreen } from './components/LoginScreen';
 import type { ImportStatus, ParsedICS, ImportResult, AuthState } from './types';
+import browser from 'webextension-polyfill';
 
 export const App = () => {
   const [authState, setAuthState] = useState<AuthState>('checking');
@@ -12,14 +13,21 @@ export const App = () => {
   const [status, setStatus] = useState<ImportStatus>({ status: 'idle', message: '' });
   const [parsedData, setParsedData] = useState<ParsedICS | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [defaultCalendar, setDefaultCalendar] = useState<string>('primary');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Check auth status on component mount
+  // Check auth status and load default calendar on component mount
   useEffect(() => {
     const checkAuth = async (): Promise<void> => {
       try {
         const isAuthenticated = await checkAuthStatus();
         setAuthState(isAuthenticated ? 'authenticated' : 'unauthenticated');
+
+        // Load default calendar preference
+        const savedCalendar = await getDefaultCalendar();
+        if (savedCalendar) {
+          setDefaultCalendar(savedCalendar);
+        }
       } catch (error) {
         console.error('Error checking auth status:', error);
         setAuthState('unauthenticated');
@@ -117,7 +125,7 @@ export const App = () => {
       const result = await importEventsToCalendar(
         parsedData.events,
         token,
-        'primary',
+        defaultCalendar,
         (current, total) => {
           setStatus({
             status: 'importing',
@@ -156,6 +164,22 @@ export const App = () => {
 
   const handleLoginSuccess = (): void => {
     setAuthState('authenticated');
+  };
+
+  const handleLogout = async (): Promise<void> => {
+    try {
+      await clearAuth();
+      setAuthState('unauthenticated');
+      setParsedData(null);
+      setImportResult(null);
+      setStatus({ status: 'idle', message: '' });
+    } catch (error) {
+      console.error('Logout error:', error);
+    }
+  };
+
+  const handleOpenOptions = (): void => {
+    browser.runtime.openOptionsPage();
   };
 
   const getStatusIcon = (): React.ReactElement => {
@@ -197,11 +221,31 @@ export const App = () => {
     <div className="w-full h-screen bg-gray-50 flex flex-col">
       {/* Header */}
       <div className="bg-primary-600 text-white p-4">
-        <div className="flex items-center gap-2">
-          <Calendar className="w-6 h-6" />
-          <h1 className="text-lg font-semibold">Chronicler</h1>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Calendar className="w-6 h-6" />
+            <div>
+              <h1 className="text-lg font-semibold">Chronicler</h1>
+              <p className="text-sm text-primary-100">Import .ics files to Google Calendar</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleOpenOptions}
+              className="p-2 rounded hover:bg-primary-700 transition-colors"
+              title="Settings"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+            <button
+              onClick={handleLogout}
+              className="p-2 rounded hover:bg-primary-700 transition-colors"
+              title="Logout"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
+          </div>
         </div>
-        <p className="text-sm text-primary-100 mt-1">Import .ics files to Google Calendar</p>
       </div>
 
       {/* Main Content */}

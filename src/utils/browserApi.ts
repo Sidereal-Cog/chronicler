@@ -55,3 +55,39 @@ export const getData = async <T>(key: string): Promise<T | null> => {
 export const removeData = async (key: string): Promise<void> => {
   await browser.storage.local.remove(key);
 };
+
+export const getUserProfile = async (): Promise<any> => {
+  const response = await browser.runtime.sendMessage({
+    type: 'GET_USER_PROFILE'
+  } as BackgroundMessage);
+
+  const result = response as BackgroundResponse;
+
+  if (result.success) {
+    return result.data;
+  } else {
+    throw new Error(result.error || 'Failed to get user profile');
+  }
+};
+
+export const getCalendars = async (): Promise<any[]> => {
+  const response = await browser.runtime.sendMessage({
+    type: 'GET_CALENDARS'
+  } as BackgroundMessage);
+
+  const result = response as BackgroundResponse;
+
+  if (result.success && Array.isArray(result.data)) {
+    return result.data;
+  } else {
+    throw new Error(result.error || 'Failed to get calendars');
+  }
+};
+
+export const setDefaultCalendar = async (calendarId: string): Promise<void> => {
+  await storeData('default_calendar', calendarId);
+};
+
+export const getDefaultCalendar = async (): Promise<string | null> => {
+  return await getData<string>('default_calendar');
+};

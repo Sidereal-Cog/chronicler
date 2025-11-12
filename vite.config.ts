@@ -85,6 +85,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           main: resolve(__dirname, 'index.html'),
+          options: resolve(__dirname, 'options.html'),
           background: resolve(__dirname, 'src/background.ts'),
         },
         output: {

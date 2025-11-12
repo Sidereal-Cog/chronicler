@@ -178,6 +178,40 @@ chronicler/
 5. Authenticate with Google (first time only)
 6. Wait for the import to complete
 
+## Testing
+
+Chronicler uses [Vitest](https://vitest.dev/) and [React Testing Library](https://testing-library.com/react) for testing.
+
+### Running Tests
+
+```bash
+# Run tests in watch mode
+npm test
+
+# Run tests once (CI mode)
+npm run test:run
+
+# Run tests with UI
+npm run test:ui
+
+# Run tests with coverage
+npm run test:coverage
+```
+
+### Test Structure
+
+- **Unit Tests** (`tests/unit/`) - Test utility functions for ICS parsing, browser APIs, and Google Calendar integration
+- **Component Tests** (`tests/components/`) - Test React components with user interactions
+- **Setup** (`tests/setup.ts`) - Global test configuration and mocks for browser APIs
+
+### Coverage Goals
+
+- 80%+ coverage for critical paths (ICS parsing, import logic, OAuth flow)
+- 100% coverage for utility functions
+- 60%+ coverage for UI components
+
+See [TESTING.md](./TESTING.md) for detailed testing guide and best practices.
+
 ## Architecture
 
 The extension follows the conventions outlined in `ai_instructions/CHROME_EXTENSION_GUIDE.md`:
