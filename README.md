@@ -1,6 +1,8 @@
-# Chronicler - ICS to Google Calendar Importer
+# Chronicler
 
-A browser extension that imports .ics calendar files into Google Calendar via drag-and-drop.
+> By [Sidereal Cog](https://github.com/sidereal-cog)
+
+A browser extension that imports calendar files into Google Calendar via drag-and-drop.
 
 ## Features
 

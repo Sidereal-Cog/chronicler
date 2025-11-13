@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Settings } from 'lucide-react';
 import type { UserProfile, Calendar } from '../types';
 import {
   getUserProfile,
@@ -133,7 +134,7 @@ const Options = () => {
             <button
               onClick={handleLogin}
               disabled={loggingIn}
-              className="w-full px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+              className="w-full px-6 py-3 bg-sc-blue text-white rounded-sm hover:bg-sc-blue/90 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
             >
               {loggingIn ? 'Signing in...' : 'Sign in with Google'}
             </button>
@@ -144,20 +145,27 @@ const Options = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-3xl mx-auto px-4">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Chronicler Settings</h1>
-          <p className="text-gray-600 mt-2">Manage your calendar import preferences</p>
-        </div>
-
-        {/* Error Display */}
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-red-800">{error}</p>
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      {/* Header Bar */}
+      <div className="bg-sc-navy text-white p-4">
+        <div className="max-w-3xl mx-auto flex items-center gap-2">
+          <Settings className="w-6 h-6" />
+          <div>
+            <h1 className="text-lg font-semibold">Chronicler Settings</h1>
+            <p className="text-sm text-sc-silver/80">Manage your calendar import preferences</p>
           </div>
-        )}
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 py-8">
+        <div className="max-w-3xl mx-auto px-4">
+          {/* Error Display */}
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-red-800">{error}</p>
+            </div>
+          )}
 
         {/* Account Section */}
         <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
@@ -183,7 +191,7 @@ const Options = () => {
 
           <button
             onClick={handleLogout}
-            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+            className="px-4 py-2 bg-sc-error text-white rounded-sm hover:bg-sc-error/90 transition-colors"
           >
             Logout
           </button>
@@ -204,7 +212,7 @@ const Options = () => {
               id="calendar-select"
               value={selectedCalendar}
               onChange={(e) => handleCalendarChange(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full px-3 py-2 border border-gray-300 rounded-sm focus:ring-2 focus:ring-sc-blue focus:border-transparent"
             >
               {calendars.map((cal) => (
                 <option key={cal.id} value={cal.id}>
@@ -225,7 +233,7 @@ const Options = () => {
             </p>
             <button
               onClick={handleClearData}
-              className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+              className="px-4 py-2 bg-gray-600 text-white rounded-sm hover:bg-gray-700 transition-colors"
             >
               Clear All Data
             </button>
@@ -241,10 +249,14 @@ const Options = () => {
               <span className="font-medium">Version:</span> 0.1.0-alpha.1
             </p>
             <p>
-              Chronicler is a browser extension that allows you to import ICS calendar files into Google Calendar via drag-and-drop.
+              Chronicler is a browser extension that imports calendar files into Google Calendar via drag-and-drop.
+            </p>
+            <p className="text-sc-text-secondary pt-2">
+              By <span className="font-medium text-sc-navy">Sidereal Cog</span>
             </p>
           </div>
         </section>
+        </div>
       </div>
     </div>
   );

@@ -1,0 +1,68 @@
+Sidereal Cog - Brand Identity Package
+======================================
+
+Created: 2025-11-11
+
+Files included for your .claude folder:
+
+1. README.md
+   - Overview and quick start guide
+   - Explains what each file is for
+   - Common use cases
+
+2. BRAND_GUIDELINES.md
+   - Complete brand identity documentation
+   - Logo guidelines
+   - Color palette with accessibility notes
+   - Typography system
+   - Design principles
+   - Voice and tone guidelines
+   - UI component guidelines
+
+3. QUICK_REFERENCE.md
+   - One-page cheat sheet
+   - Most commonly needed values
+   - Quick copy-paste snippets
+
+4. DESIGN_TOKENS.css
+   - CSS variables for all brand values
+   - Utility classes for common components
+   - Dark mode support
+   - Ready to import into web projects
+
+5. design-tokens.json
+   - Structured design tokens
+   - Can be parsed programmatically
+   - Useful for design tools or build processes
+
+Setup Instructions:
+-------------------
+
+1. Create a .claude folder in your project root (if it doesn't exist)
+2. Copy all these files into .claude/
+3. Optional: Create .claude/assets/ subfolder for logo files
+4. Reference these files when starting any new Sidereal Cog project
+
+Your .claude folder structure should look like:
+.claude/
+├── README.md
+├── BRAND_GUIDELINES.md
+├── QUICK_REFERENCE.md
+├── DESIGN_TOKENS.css
+├── design-tokens.json
+└── assets/
+    └── (your logo files here)
+
+For web projects:
+-----------------
+Import DESIGN_TOKENS.css in your main stylesheet:
+@import './.claude/DESIGN_TOKENS.css';
+
+Then use CSS variables like:
+color: var(--sc-navy);
+padding: var(--sc-space-md);
+
+Questions?
+----------
+Check README.md first, then refer to BRAND_GUIDELINES.md
+for comprehensive information.

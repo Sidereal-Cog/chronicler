@@ -1,11 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Upload, Calendar, CheckCircle, XCircle, AlertCircle, Loader, Settings, LogOut } from 'lucide-react';
+import { Upload, CheckCircle, XCircle, AlertCircle, Loader, Settings, LogOut } from 'lucide-react';
 import { parseICSFile } from './utils/icsParser';
 import { importEventsToCalendar } from './utils/googleCalendar';
 import { getAuthToken, checkAuthStatus, getDefaultCalendar, clearAuth } from './utils/browserApi';
 import { LoginScreen } from './components/LoginScreen';
 import type { ImportStatus, ParsedICS, ImportResult, AuthState } from './types';
 import browser from 'webextension-polyfill';
+import ChroniclerLogo from '../public/assets/chronicler-logo-mono.svg?react';
 
 export const App = () => {
   const [authState, setAuthState] = useState<AuthState>('checking');
@@ -141,7 +142,7 @@ export const App = () => {
       if (result.success) {
         setStatus({
           status: 'complete',
-          message: `Successfully imported ${result.imported} event${result.imported !== 1 ? 's' : ''}!`
+          message: `Imported ${result.imported} event${result.imported !== 1 ? 's' : ''} successfully`
         });
       } else {
         setStatus({
@@ -187,11 +188,11 @@ export const App = () => {
       case 'parsing':
       case 'authenticating':
       case 'importing':
-        return <Loader className="w-5 h-5 animate-spin text-primary-500" />;
+        return <Loader className="w-5 h-5 animate-spin text-sc-blue" />;
       case 'complete':
-        return <CheckCircle className="w-5 h-5 text-green-500" />;
+        return <CheckCircle className="w-5 h-5 text-sc-success" />;
       case 'error':
-        return <XCircle className="w-5 h-5 text-red-500" />;
+        return <XCircle className="w-5 h-5 text-sc-error" />;
       default:
         return <AlertCircle className="w-5 h-5 text-gray-400" />;
     }
@@ -204,7 +205,7 @@ export const App = () => {
     return (
       <div className="w-full h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <Loader className="w-8 h-8 animate-spin text-primary-600 mx-auto mb-3" />
+          <Loader className="w-8 h-8 animate-spin text-sc-blue mx-auto mb-3" />
           <p className="text-sm text-gray-600">Loading...</p>
         </div>
       </div>
@@ -220,26 +221,26 @@ export const App = () => {
   return (
     <div className="w-full h-screen bg-gray-50 flex flex-col">
       {/* Header */}
-      <div className="bg-primary-600 text-white p-4">
+      <div className="bg-sc-navy text-white p-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-6 h-6" />
+          <div className="flex gap-2">
+            <ChroniclerLogo style={ { width: 'auto', height: '33px', marginTop: '7px' } } />
             <div>
               <h1 className="text-lg font-semibold">Chronicler</h1>
-              <p className="text-sm text-primary-100">Import .ics files to Google Calendar</p>
+              <p className="text-sm text-sc-silver/80">Import calendar files to Google Calendar</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={handleOpenOptions}
-              className="p-2 rounded hover:bg-primary-700 transition-colors"
+              className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
               title="Settings"
             >
               <Settings className="w-5 h-5" />
             </button>
             <button
               onClick={handleLogout}
-              className="p-2 rounded hover:bg-primary-700 transition-colors"
+              className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
               title="Logout"
             >
               <LogOut className="w-5 h-5" />
@@ -261,8 +262,8 @@ export const App = () => {
             border-2 border-dashed rounded-lg p-8 text-center cursor-pointer
             transition-colors duration-200
             ${isDragging
-              ? 'border-primary-500 bg-primary-50'
-              : 'border-gray-300 bg-white hover:border-primary-400 hover:bg-primary-50'
+              ? 'border-sc-blue bg-sc-blue/10'
+              : 'border-gray-300 bg-white hover:border-sc-blue hover:bg-sc-blue/5'
             }
             ${isProcessing ? 'pointer-events-none opacity-50' : ''}
           `}
@@ -293,7 +294,7 @@ export const App = () => {
                 <div className="mt-2">
                   <div className="w-full bg-gray-200 rounded-full h-2">
                     <div
-                      className="bg-primary-500 h-2 rounded-full transition-all duration-300"
+                      className="bg-sc-blue h-2 rounded-full transition-all duration-300"
                       style={{ width: `${(status.progress / status.total) * 100}%` }}
                     />
                   </div>
@@ -321,11 +322,11 @@ export const App = () => {
             onClick={handleImport}
             disabled={isProcessing}
             className={`
-              w-full py-3 px-4 rounded-lg font-medium text-white
+              w-full py-3 px-4 rounded-sm font-medium text-white
               transition-colors duration-200
               ${isProcessing
                 ? 'bg-gray-400 cursor-not-allowed'
-                : 'bg-primary-600 hover:bg-primary-700 active:bg-primary-800'
+                : 'bg-sc-blue hover:bg-sc-blue/90 active:bg-sc-blue/80'
               }
             `}
           >

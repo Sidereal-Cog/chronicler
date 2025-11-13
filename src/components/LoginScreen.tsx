@@ -27,12 +27,12 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
   return (
     <div className="w-full h-screen bg-gray-50 flex flex-col">
       {/* Header */}
-      <div className="bg-primary-600 text-white p-4">
+      <div className="bg-sc-navy text-white p-4">
         <div className="flex items-center gap-2">
           <Calendar className="w-6 h-6" />
           <h1 className="text-lg font-semibold">Chronicler</h1>
         </div>
-        <p className="text-sm text-primary-100 mt-1">Import .ics files to Google Calendar</p>
+        <p className="text-sm text-sc-silver/80 mt-1">Import calendar files to Google Calendar</p>
       </div>
 
       {/* Main Content */}
@@ -40,17 +40,17 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
         <div className="text-center max-w-md">
           {/* Icon */}
           <div className="mb-6">
-            <Calendar className="w-16 h-16 mx-auto text-primary-600" />
+            <Calendar className="w-16 h-16 mx-auto text-sc-blue" />
           </div>
 
           {/* Title */}
           <h2 className="text-2xl font-semibold text-gray-800 mb-3">
-            Sign in to Google
+            Sign in with Google
           </h2>
 
           {/* Description */}
           <p className="text-gray-600 mb-8">
-            To import calendar files, we need access to your Google Calendar
+            Connect your Google Calendar to import events
           </p>
 
           {/* Error Message */}
@@ -65,11 +65,11 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
             onClick={handleLogin}
             disabled={isLoggingIn}
             className={`
-              w-full py-3 px-6 rounded-lg font-medium text-white
+              w-full py-3 px-6 rounded-sm font-medium text-white
               transition-colors duration-200 flex items-center justify-center gap-2
               ${isLoggingIn
                 ? 'bg-gray-400 cursor-not-allowed'
-                : 'bg-primary-600 hover:bg-primary-700 active:bg-primary-800'
+                : 'bg-sc-blue hover:bg-sc-blue/90 active:bg-sc-blue/80'
               }
             `}
           >
@@ -85,8 +85,7 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
 
           {/* Privacy Note */}
           <p className="text-xs text-gray-500 mt-6">
-            We only request access to your Google Calendar to import events.
-            Your data is never stored or shared.
+            Calendar access only. Your data stays private and is never stored.
           </p>
         </div>
       </div>

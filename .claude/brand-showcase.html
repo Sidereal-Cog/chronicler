@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sidereal Cog - Brand Showcase</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #1a1f3a;
+            background: #f9fafb;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 48px 24px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 64px;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 300;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #6a7489;
+            font-size: 1.125rem;
+        }
+
+        section {
+            background: white;
+            border-radius: 8px;
+            padding: 32px;
+            margin-bottom: 32px;
+            box-shadow: 0 1px 3px rgba(26, 31, 58, 0.12);
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            font-weight: 500;
+            margin-bottom: 24px;
+            color: #1a1f3a;
+        }
+
+        .color-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .color-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .color-swatch {
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 500;
+        }
+
+        .color-info {
+            padding: 12px;
+            background: #f9fafb;
+        }
+
+        .color-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .color-hex {
+            font-family: 'Courier New', monospace;
+            font-size: 0.875rem;
+            color: #6a7489;
+        }
+
+        .type-scale {
+            margin-top: 24px;
+        }
+
+        .type-example {
+            margin-bottom: 16px;
+            padding: 16px;
+            background: #f9fafb;
+            border-radius: 6px;
+        }
+
+        .type-label {
+            font-size: 0.75rem;
+            color: #6a7489;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 24px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: none;
+            font-weight: 500;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 200ms ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: #4a9eff;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #3a8eef;
+        }
+
+        .btn-secondary {
+            background: transparent;
+            color: #4a9eff;
+            border: 1px solid #4a9eff;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(74, 158, 255, 0.1);
+        }
+
+        .spacing-demo {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .spacing-item {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .spacing-visual {
+            background: #4a9eff;
+            height: 24px;
+        }
+
+        .spacing-label {
+            font-family: 'Courier New', monospace;
+            font-size: 0.875rem;
+            color: #6a7489;
+            min-width: 80px;
+        }
+
+        .component-showcase {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+            margin-top: 24px;
+        }
+
+        .card-demo {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(26, 31, 58, 0.12);
+        }
+
+        .card-demo h3 {
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .card-demo p {
+            color: #6a7489;
+            font-size: 0.875rem;
+        }
+
+        .input-demo {
+            width: 100%;
+            padding: 8px 16px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+
+        .input-demo:focus {
+            outline: none;
+            border-color: #4a9eff;
+            box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Sidereal Cog</h1>
+            <p class="subtitle">Brand Visual Showcase</p>
+        </header>
+
+        <section>
+            <h2>Color Palette</h2>
+            <div class="color-grid">
+                <div class="color-card">
+                    <div class="color-swatch" style="background: #1a1f3a;">Deep Navy</div>
+                    <div class="color-info">
+                        <div class="color-name">Deep Navy</div>
+                        <div class="color-hex">#1a1f3a</div>
+                    </div>
+                </div>
+                <div class="color-card">
+                    <div class="color-swatch" style="background: #4a9eff;">Stellar Blue</div>
+                    <div class="color-info">
+                        <div class="color-name">Stellar Blue</div>
+                        <div class="color-hex">#4a9eff</div>
+                    </div>
+                </div>
+                <div class="color-card">
+                    <div class="color-swatch" style="background: #c0c8d8; color: #1a1f3a;">Silver</div>
+                    <div class="color-info">
+                        <div class="color-name">Silver</div>
+                        <div class="color-hex">#c0c8d8</div>
+                    </div>
+                </div>
+                <div class="color-card">
+                    <div class="color-swatch" style="background: #0a0e1a;">Dark Void</div>
+                    <div class="color-info">
+                        <div class="color-name">Dark Void</div>
+                        <div class="color-hex">#0a0e1a</div>
+                    </div>
+                </div>
+                <div class="color-card">
+                    <div class="color-swatch" style="background: #0f1229;">Midnight Blue</div>
+                    <div class="color-info">
+                        <div class="color-name">Midnight Blue</div>
+                        <div class="color-hex">#0f1229</div>
+                    </div>
+                </div>
+                <div class="color-card">
+                    <div class="color-swatch" style="background: #ffffff; color: #1a1f3a; border: 1px solid #e5e7eb;">White</div>
+                    <div class="color-info">
+                        <div class="color-name">White</div>
+                        <div class="color-hex">#ffffff</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Typography Scale</h2>
+            <div class="type-scale">
+                <div class="type-example">
+                    <div class="type-label">Heading 1 (40px / 2.5rem)</div>
+                    <div style="font-size: 2.5rem; font-weight: 300;">The quick brown fox</div>
+                </div>
+                <div class="type-example">
+                    <div class="type-label">Heading 2 (32px / 2rem)</div>
+                    <div style="font-size: 2rem; font-weight: 400;">The quick brown fox</div>
+                </div>
+                <div class="type-example">
+                    <div class="type-label">Heading 3 (24px / 1.5rem)</div>
+                    <div style="font-size: 1.5rem; font-weight: 500;">The quick brown fox</div>
+                </div>
+                <div class="type-example">
+                    <div class="type-label">Body (16px / 1rem)</div>
+                    <div style="font-size: 1rem;">The quick brown fox jumps over the lazy dog</div>
+                </div>
+                <div class="type-example">
+                    <div class="type-label">Small (14px / 0.875rem)</div>
+                    <div style="font-size: 0.875rem;">The quick brown fox jumps over the lazy dog</div>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Buttons</h2>
+            <div class="button-row">
+                <button class="btn btn-primary">Primary Button</button>
+                <button class="btn btn-secondary">Secondary Button</button>
+                <button class="btn btn-primary" disabled style="opacity: 0.5; cursor: not-allowed;">Disabled</button>
+            </div>
+        </section>
+
+        <section>
+            <h2>Spacing Scale</h2>
+            <div class="spacing-demo">
+                <div class="spacing-item">
+                    <span class="spacing-label">xs (4px)</span>
+                    <div class="spacing-visual" style="width: 4px;"></div>
+                </div>
+                <div class="spacing-item">
+                    <span class="spacing-label">sm (8px)</span>
+                    <div class="spacing-visual" style="width: 8px;"></div>
+                </div>
+                <div class="spacing-item">
+                    <span class="spacing-label">md (16px)</span>
+                    <div class="spacing-visual" style="width: 16px;"></div>
+                </div>
+                <div class="spacing-item">
+                    <span class="spacing-label">lg (24px)</span>
+                    <div class="spacing-visual" style="width: 24px;"></div>
+                </div>
+                <div class="spacing-item">
+                    <span class="spacing-label">xl (32px)</span>
+                    <div class="spacing-visual" style="width: 32px;"></div>
+                </div>
+                <div class="spacing-item">
+                    <span class="spacing-label">2xl (48px)</span>
+                    <div class="spacing-visual" style="width: 48px;"></div>
+                </div>
+                <div class="spacing-item">
+                    <span class="spacing-label">3xl (64px)</span>
+                    <div class="spacing-visual" style="width: 64px;"></div>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Components</h2>
+            <div class="component-showcase">
+                <div class="card-demo">
+                    <h3>Card Component</h3>
+                    <p>This is an example card with standard padding, border, and shadow.</p>
+                </div>
+                <div class="card-demo">
+                    <h3>Another Card</h3>
+                    <p>Cards provide clean containers for content with consistent styling.</p>
+                </div>
+            </div>
+            <div style="margin-top: 24px;">
+                <label style="display: block; margin-bottom: 8px; font-weight: 500;">Input Field</label>
+                <input type="text" class="input-demo" placeholder="Type something...">
+            </div>
+        </section>
+
+        <section>
+            <h2>Voice & Tone</h2>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px;">
+                <div>
+                    <h3 style="color: #10b981; margin-bottom: 12px;">✓ Good Examples</h3>
+                    <ul style="list-style: none; padding: 0;">
+                        <li style="padding: 8px; background: #f0fdf4; border-left: 3px solid #10b981; margin-bottom: 8px; border-radius: 4px;">
+                            "Extension installed successfully"
+                        </li>
+                        <li style="padding: 8px; background: #f0fdf4; border-left: 3px solid #10b981; margin-bottom: 8px; border-radius: 4px;">
+                            "Found 3 issues in your code"
+                        </li>
+                        <li style="padding: 8px; background: #f0fdf4; border-left: 3px solid #10b981; border-radius: 4px;">
+                            "This tool helps you organize bookmarks"
+                        </li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 style="color: #ef4444; margin-bottom: 12px;">✗ Avoid</h3>
+                    <ul style="list-style: none; padding: 0;">
+                        <li style="padding: 8px; background: #fef2f2; border-left: 3px solid #ef4444; margin-bottom: 8px; border-radius: 4px;">
+                            "Woohoo! Your extension is ready! 🎉"
+                        </li>
+                        <li style="padding: 8px; background: #fef2f2; border-left: 3px solid #ef4444; margin-bottom: 8px; border-radius: 4px;">
+                            "Uh-oh, looks like something went wrong :("
+                        </li>
+                        <li style="padding: 8px; background: #fef2f2; border-left: 3px solid #ef4444; border-radius: 4px;">
+                            "Our revolutionary paradigm-shifting solution..."
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <footer style="text-align: center; margin-top: 64px; color: #6a7489;">
+            <p>Sidereal Cog Brand Guidelines</p>
+            <p style="font-size: 0.875rem; margin-top: 8px;">For complete documentation, see BRAND_GUIDELINES.md</p>
+        </footer>
+    </div>
+</body>
+</html>
