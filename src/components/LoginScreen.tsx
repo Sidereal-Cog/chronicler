@@ -25,18 +25,7 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
   };
 
   return (
-    <div className="w-full h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-sc-navy text-white p-4">
-        <div className="flex items-center gap-2">
-          <Calendar className="w-6 h-6" />
-          <h1 className="text-lg font-semibold">Chronicler</h1>
-        </div>
-        <p className="text-sm text-sc-silver/80 mt-1">Import calendar files to Google Calendar</p>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col items-center justify-center p-8">
+    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gray-50">
         <div className="text-center max-w-md">
           {/* Icon */}
           <div className="mb-6">
@@ -88,14 +77,6 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
             Calendar access only. Your data stays private and is never stored.
           </p>
         </div>
-      </div>
-
-      {/* Footer */}
-      <div className="p-3 bg-gray-100 border-t border-gray-200">
-        <p className="text-xs text-gray-600 text-center">
-          Authentication required to continue
-        </p>
-      </div>
     </div>
   );
 };
