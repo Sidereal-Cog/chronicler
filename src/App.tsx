@@ -200,55 +200,28 @@ export const App = () => {
 
   const isProcessing = ['parsing', 'authenticating', 'importing'].includes(status.status);
 
-  // Show loading state while checking auth
-  if (authState === 'checking') {
+  // Render content based on auth state
+  const renderContent = () => {
+    // Show loading state while checking auth
+    if (authState === 'checking') {
+      return (
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <Loader className="w-8 h-8 animate-spin text-sc-blue mx-auto mb-3" />
+            <p className="text-sm text-gray-600">Loading...</p>
+          </div>
+        </div>
+      );
+    }
+
+    // Show login screen if not authenticated
+    if (authState === 'unauthenticated') {
+      return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    }
+
+    // Show main drag/drop interface if authenticated
     return (
-      <div className="w-full h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Loader className="w-8 h-8 animate-spin text-sc-blue mx-auto mb-3" />
-          <p className="text-sm text-gray-600">Loading...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Show login screen if not authenticated
-  if (authState === 'unauthenticated') {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
-  }
-
-  // Show main drag/drop interface if authenticated
-  return (
-    <div className="w-full h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-sc-navy text-white p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex gap-2">
-            <ChroniclerLogo style={ { width: 'auto', height: '33px', marginTop: '7px' } } />
-            <div>
-              <h1 className="text-lg font-semibold">Chronicler</h1>
-              <p className="text-sm text-sc-silver/80">Import calendar files to Google Calendar</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleOpenOptions}
-              className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
-              title="Settings"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-            <button
-              onClick={handleLogout}
-              className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
-              title="Logout"
-            >
-              <LogOut className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-      </div>
-
+      <>
       {/* Main Content */}
       <div className="flex-1 p-4 flex flex-col gap-4">
         {/* Drop Zone */}
@@ -341,6 +314,45 @@ export const App = () => {
           Drag & drop or select an .ics calendar file to import
         </p>
       </div>
+      </>
+    );
+  };
+
+  return (
+    <div className="w-full h-screen bg-gray-50 flex flex-col">
+      {/* Header - Always visible */}
+      <div className="bg-sc-navy text-white p-4">
+        <div className="flex items-center justify-between">
+          <div className="flex gap-2">
+            <ChroniclerLogo style={{ width: 'auto', height: '33px', marginTop: '7px' }} />
+            <div>
+              <h1 className="text-lg font-semibold">Chronicler</h1>
+              <p className="text-sm text-sc-silver/80">Import calendar files to Google Calendar</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleOpenOptions}
+              className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
+              title="Settings"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+            {authState === 'authenticated' && (
+              <button
+                onClick={handleLogout}
+                className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
+                title="Logout"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      {renderContent()}
     </div>
   );
 };
