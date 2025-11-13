@@ -1,7 +1,16 @@
 import browser from 'webextension-polyfill';
 import type { BackgroundMessage, BackgroundResponse } from './types';
+import type { Manifest } from 'webextension-polyfill';
 
 // Background service worker for handling OAuth and API requests
+
+// Extended manifest type that includes Chrome's oauth2 field
+interface ManifestWithOAuth2 extends Manifest.WebExtensionManifest {
+  oauth2?: {
+    client_id: string;
+    scopes?: string[];
+  };
+}
 
 console.log('Chronicler background service worker loaded');
 
@@ -66,66 +75,57 @@ browser.runtime.onMessage.addListener((message: unknown): Promise<BackgroundResp
 
 async function handleGetAuthToken(): Promise<BackgroundResponse> {
   try {
-    // Use launchWebAuthFlow for MV3 (more flexible than getAuthToken)
-    if (typeof chrome !== 'undefined' && chrome.identity) {
-      // Get manifest to read Client ID
-      const manifest = chrome.runtime.getManifest();
-      const clientId = manifest.oauth2?.client_id;
+    // Get manifest to read Client ID (injected by Vite build process)
+    const manifest = browser.runtime.getManifest() as ManifestWithOAuth2;
+    const clientId = manifest.oauth2?.client_id;
 
-      if (!clientId) {
+    if (!clientId) {
+      return {
+        success: false,
+        error: 'OAuth client ID not configured in manifest'
+      };
+    }
+
+    // Get redirect URI (browser-specific format)
+    const redirectUri = browser.identity.getRedirectURL();
+
+    // Construct OAuth URL
+    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    authUrl.searchParams.set('client_id', clientId);
+    authUrl.searchParams.set('response_type', 'token'); // Use implicit flow for extensions
+    authUrl.searchParams.set('redirect_uri', redirectUri);
+    authUrl.searchParams.set('scope', manifest.oauth2?.scopes?.join(' ') || 'https://www.googleapis.com/auth/calendar');
+
+    // Launch web auth flow (works in both Chrome and Firefox)
+    const responseUrl = await browser.identity.launchWebAuthFlow({
+      url: authUrl.toString(),
+      interactive: true
+    });
+
+    if (responseUrl) {
+      // Parse access token from redirect URL fragment
+      const urlObj = new URL(responseUrl);
+      const params = new URLSearchParams(urlObj.hash.substring(1)); // Remove # and parse
+      const accessToken = params.get('access_token');
+
+      if (accessToken) {
+        // Store token for future auth checks
+        await browser.storage.local.set({ access_token: accessToken });
+
         return {
-          success: false,
-          error: 'OAuth client ID not configured in manifest'
+          success: true,
+          data: accessToken
         };
-      }
-
-      // Get redirect URI (extension's chromiumapp.org URL)
-      const redirectUri = chrome.identity.getRedirectURL();
-
-      // Construct OAuth URL
-      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-      authUrl.searchParams.set('client_id', clientId);
-      authUrl.searchParams.set('response_type', 'token'); // Use implicit flow for extensions
-      authUrl.searchParams.set('redirect_uri', redirectUri);
-      authUrl.searchParams.set('scope', manifest.oauth2?.scopes?.join(' ') || 'https://www.googleapis.com/auth/calendar');
-
-      // Launch web auth flow
-      const responseUrl = await chrome.identity.launchWebAuthFlow({
-        url: authUrl.toString(),
-        interactive: true
-      });
-
-      if (responseUrl) {
-        // Parse access token from redirect URL fragment
-        const urlObj = new URL(responseUrl);
-        const params = new URLSearchParams(urlObj.hash.substring(1)); // Remove # and parse
-        const accessToken = params.get('access_token');
-
-        if (accessToken) {
-          // Store token for future auth checks
-          await browser.storage.local.set({ access_token: accessToken });
-
-          return {
-            success: true,
-            data: accessToken
-          };
-        } else {
-          return {
-            success: false,
-            error: 'No access token in response'
-          };
-        }
       } else {
         return {
           success: false,
-          error: 'No response from auth flow'
+          error: 'No access token in response'
         };
       }
     } else {
-      // Fallback for Firefox (not yet implemented)
       return {
         success: false,
-        error: 'Identity API not available'
+        error: 'No response from auth flow'
       };
     }
   } catch (error) {

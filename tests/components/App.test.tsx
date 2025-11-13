@@ -72,7 +72,7 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      expect(await screen.findByText('Sign in to Google')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
     });
 
     it('should show main interface when authenticated', async () => {
@@ -462,7 +462,7 @@ END:VCALENDAR`;
       expect(browserApi.clearAuth).toHaveBeenCalled();
 
       // Should show login screen
-      expect(await screen.findByText('Sign in to Google')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
     });
 
     it('should handle logout error', async () => {
@@ -503,7 +503,7 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      expect(await screen.findByText('Sign in to Google')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
 
       const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 

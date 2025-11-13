@@ -20,8 +20,8 @@ describe('LoginScreen', () => {
     render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} />);
     await flushPromises();
 
-    expect(screen.getByText('Sign in to Google')).toBeInTheDocument();
-    expect(screen.getByText(/To import calendar files/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
+    expect(screen.getByText(/Connect your Google Calendar to import events/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sign in with Google/i })).toBeInTheDocument();
   });
 
@@ -30,14 +30,14 @@ describe('LoginScreen', () => {
     await flushPromises();
 
     expect(screen.getByText('Chronicler')).toBeInTheDocument();
-    expect(screen.getByText(/Import .ics files to Google Calendar/i)).toBeInTheDocument();
+    expect(screen.getByText(/Import calendar files to Google Calendar/i)).toBeInTheDocument();
   });
 
   it('should show privacy note', async () => {
     render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} />);
     await flushPromises();
 
-    expect(screen.getByText(/We only request access to your Google Calendar/i)).toBeInTheDocument();
+    expect(screen.getByText(/Calendar access only. Your data stays private and is never stored./i)).toBeInTheDocument();
   });
 
   it('should handle successful login', async () => {
