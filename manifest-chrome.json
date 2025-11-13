@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Chronicler - ICS to Google Calendar",
+  "name": "Chronicler",
   "version": "0.1.0",
-  "description": "Import .ics calendar files into Google Calendar via drag-and-drop",
+  "description": "Import calendar files to Google Calendar via drag-and-drop",
 
   "permissions": [
     "storage",
@@ -15,9 +15,10 @@
 
   "action": {
     "default_icon": {
-      "16": "assets/icon-16.png",
-      "48": "assets/icon-48.png",
-      "128": "assets/icon-128.png"
+      "16": "assets/chronicler-icon-16.png",
+      "32": "assets/chronicler-icon-32.png",
+      "48": "assets/chronicler-icon-48.png",
+      "128": "assets/chronicler-icon-128.png"
     }
   },
 
@@ -37,9 +38,10 @@
   },
 
   "icons": {
-    "16": "assets/icon-16.png",
-    "48": "assets/icon-48.png",
-    "128": "assets/icon-128.png"
+    "16": "assets/chronicler-icon-16.png",
+    "32": "assets/chronicler-icon-32.png",
+    "48": "assets/chronicler-icon-48.png",
+    "128": "assets/chronicler-icon-128.png"
   },
 
   "options_ui": {
