@@ -379,12 +379,14 @@ describe('googleCalendar', () => {
 
       const promise = createCalendarEvent(mockEvent, 'test_token');
 
-      // Advance through all retry delays (1s, 2s, 4s)
-      await vi.advanceTimersByTimeAsync(1000);
-      await vi.advanceTimersByTimeAsync(2000);
-      await vi.advanceTimersByTimeAsync(4000);
+      // Capture the rejection expectation first
+      const rejectionPromise = expect(promise).rejects.toThrow('HTTP 500: Persistent server error');
 
-      await expect(promise).rejects.toThrow('HTTP 500: Persistent server error');
+      // Run all pending timers to completion
+      await vi.runAllTimersAsync();
+
+      // Wait for the rejection to be validated
+      await rejectionPromise;
 
       // Should try 4 times total (initial + 3 retries)
       expect(global.fetch).toHaveBeenCalledTimes(4);

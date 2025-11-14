@@ -1,7 +1,7 @@
 {
   "name": "chronicler",
   "private": true,
-  "version": "0.1.0-alpha.1",
+  "version": "1.0.0",
   "description": "Browser extension to import calendar files into Google Calendar via drag-and-drop",
   "author": "Sidereal Cog",
   "type": "module",
