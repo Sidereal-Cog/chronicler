@@ -51,6 +51,8 @@ export interface ImportStatus {
   message: string;
   progress?: number;
   total?: number;
+  currentEvent?: string;
+  estimatedTimeRemaining?: number;
 }
 
 export type AuthState = 'checking' | 'authenticated' | 'unauthenticated' | 'error';

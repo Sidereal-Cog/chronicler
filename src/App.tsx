@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, CheckCircle, XCircle, AlertCircle, Loader, Settings, LogOut } from 'lucide-react';
 import { parseICSFile } from './utils/icsParser';
-import { importEventsToCalendar } from './utils/googleCalendar';
+import { importEventsToCalendar, detectDuplicates } from './utils/googleCalendar';
 import { getAuthToken, checkAuthStatus, getDefaultCalendar, clearAuth } from './utils/browserApi';
 import { LoginScreen } from './components/LoginScreen';
 import type { ImportStatus, ParsedICS, ImportResult, AuthState } from './types';
@@ -15,6 +15,8 @@ export const App = () => {
   const [parsedData, setParsedData] = useState<ParsedICS | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [defaultCalendar, setDefaultCalendar] = useState<string>('primary');
+  const [duplicateWarning, setDuplicateWarning] = useState<{ count: number; indices: number[] } | null>(null);
+  const [cancelImport, setCancelImport] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Check auth status and load default calendar on component mount
@@ -81,6 +83,25 @@ export const App = () => {
       setParsedData(null);
       setImportResult(null);
 
+      // Validate file size (max 10MB)
+      const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
+      if (file.size > MAX_FILE_SIZE) {
+        setStatus({
+          status: 'error',
+          message: `File too large (${(file.size / 1024 / 1024).toFixed(1)}MB). Maximum file size is 10MB.`
+        });
+        return;
+      }
+
+      // Validate file extension
+      if (!file.name.endsWith('.ics') && !file.name.endsWith('.ical')) {
+        setStatus({
+          status: 'error',
+          message: 'Invalid file type. Please select a .ics or .ical file.'
+        });
+        return;
+      }
+
       // Parse ICS file
       setStatus({
         status: 'parsing',
@@ -88,6 +109,17 @@ export const App = () => {
       });
 
       const parsed = await parseICSFile(file);
+
+      // Validate event count (max 1000 events)
+      const MAX_EVENTS = 1000;
+      if (parsed.totalEvents > MAX_EVENTS) {
+        setStatus({
+          status: 'error',
+          message: `Too many events (${parsed.totalEvents}). Maximum supported is ${MAX_EVENTS} events per file.`
+        });
+        return;
+      }
+
       setParsedData(parsed);
 
       setStatus({
@@ -103,10 +135,45 @@ export const App = () => {
     }
   };
 
-  const handleImport = async (): Promise<void> => {
+  const handleCheckDuplicates = async (): Promise<void> => {
     if (!parsedData) return;
 
     try {
+      setStatus({
+        status: 'authenticating',
+        message: 'Checking for duplicate events...'
+      });
+
+      const token = await getAuthToken();
+      const duplicateCheck = await detectDuplicates(parsedData.events, token, defaultCalendar);
+
+      if (duplicateCheck.total > 0) {
+        setDuplicateWarning({
+          count: duplicateCheck.total,
+          indices: duplicateCheck.duplicates
+        });
+        setStatus({
+          status: 'idle',
+          message: `Found ${parsedData.totalEvents} events (${duplicateCheck.total} may be duplicates)`
+        });
+      } else {
+        // No duplicates, proceed with import
+        await handleImport();
+      }
+    } catch (error) {
+      console.error('Duplicate check error:', error);
+      // If duplicate check fails, still allow import
+      await handleImport();
+    }
+  };
+
+  const handleImport = async (skipDuplicates: boolean = false, retryCount: number = 0): Promise<void> => {
+    if (!parsedData) return;
+
+    try {
+      // Reset cancellation flag
+      setCancelImport(false);
+
       // Get auth token
       setStatus({
         status: 'authenticating',
@@ -115,24 +182,52 @@ export const App = () => {
 
       const token = await getAuthToken();
 
+      // Filter out duplicates if requested
+      let eventsToImport = parsedData.events;
+      if (skipDuplicates && duplicateWarning) {
+        eventsToImport = parsedData.events.filter((_, index) =>
+          !duplicateWarning.indices.includes(index)
+        );
+      }
+
+      // Clear duplicate warning
+      setDuplicateWarning(null);
+
       // Import events
+      const startTime = Date.now();
       setStatus({
         status: 'importing',
         message: 'Importing events to Google Calendar...',
         progress: 0,
-        total: parsedData.totalEvents
+        total: eventsToImport.length
       });
 
       const result = await importEventsToCalendar(
-        parsedData.events,
+        eventsToImport,
         token,
         defaultCalendar,
         (current, total) => {
+          // Check cancellation flag
+          if (cancelImport) {
+            throw new Error('Import cancelled by user');
+          }
+
+          // Calculate time estimate
+          const elapsed = Date.now() - startTime;
+          const avgTimePerEvent = elapsed / current;
+          const remaining = (total - current) * avgTimePerEvent;
+          const estimatedSeconds = Math.ceil(remaining / 1000);
+
+          // Get current event name
+          const currentEventName = eventsToImport[current - 1]?.summary || '';
+
           setStatus({
             status: 'importing',
             message: `Importing events (${current}/${total})...`,
             progress: current,
-            total
+            total,
+            currentEvent: currentEventName,
+            estimatedTimeRemaining: estimatedSeconds
           });
         }
       );
@@ -152,11 +247,71 @@ export const App = () => {
       }
     } catch (error) {
       console.error('Import error:', error);
-      setStatus({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'Failed to import events'
-      });
+
+      // Check if it's an authentication error and we haven't retried yet
+      const errorMessage = error instanceof Error ? error.message : '';
+      const isAuthError = errorMessage.includes('401') ||
+                         errorMessage.includes('Unauthorized') ||
+                         errorMessage.includes('Invalid Credentials') ||
+                         errorMessage.includes('authentication');
+
+      if (isAuthError && retryCount === 0) {
+        // Token expired - try to re-authenticate once
+        setStatus({
+          status: 'authenticating',
+          message: 'Session expired. Re-authenticating...'
+        });
+
+        try {
+          // Clear old token and get new one
+          await clearAuth();
+          await new Promise(resolve => setTimeout(resolve, 500));
+
+          // Retry import with new token
+          return await handleImport(skipDuplicates, retryCount + 1);
+        } catch (reAuthError) {
+          console.error('Re-authentication failed:', reAuthError);
+          setStatus({
+            status: 'error',
+            message: 'Authentication failed. Please try signing in again.'
+          });
+          setAuthState('unauthenticated');
+          return;
+        }
+      }
+
+      // Handle other errors
+      if (cancelImport) {
+        setStatus({
+          status: 'error',
+          message: 'Import cancelled'
+        });
+      } else {
+        // User-friendly error messages
+        let friendlyMessage = 'Failed to import events';
+
+        if (errorMessage.includes('rate limit') || errorMessage.includes('429')) {
+          friendlyMessage = 'Too many requests. Please wait a moment and try again.';
+        } else if (errorMessage.includes('network') || errorMessage.includes('Failed to fetch')) {
+          friendlyMessage = 'Network error. Please check your connection and try again.';
+        } else if (errorMessage.includes('quota')) {
+          friendlyMessage = 'Calendar API quota exceeded. Please try again later.';
+        } else if (errorMessage.includes('permission')) {
+          friendlyMessage = 'Calendar access denied. Please check your permissions.';
+        } else if (errorMessage) {
+          friendlyMessage = errorMessage;
+        }
+
+        setStatus({
+          status: 'error',
+          message: friendlyMessage
+        });
+      }
     }
+  };
+
+  const handleCancelImport = (): void => {
+    setCancelImport(true);
   };
 
   const handleClickUpload = (): void => {
@@ -263,8 +418,23 @@ export const App = () => {
             {getStatusIcon()}
             <div className="flex-1 min-w-0">
               <p className="text-sm text-gray-700">{status.message}</p>
+
+              {/* Current event being processed */}
+              {status.currentEvent && status.status === 'importing' && (
+                <p className="text-xs text-gray-500 mt-1 truncate" title={status.currentEvent}>
+                  {status.currentEvent}
+                </p>
+              )}
+
+              {/* Progress bar with time estimate */}
               {status.progress !== undefined && status.total !== undefined && (
                 <div className="mt-2">
+                  <div className="flex justify-between text-xs text-gray-600 mb-1">
+                    <span>{Math.round((status.progress / status.total) * 100)}%</span>
+                    {status.estimatedTimeRemaining !== undefined && status.estimatedTimeRemaining > 0 && (
+                      <span>~{status.estimatedTimeRemaining}s remaining</span>
+                    )}
+                  </div>
                   <div className="w-full bg-gray-200 rounded-full h-2">
                     <div
                       className="bg-sc-blue h-2 rounded-full transition-all duration-300"
@@ -277,10 +447,30 @@ export const App = () => {
           </div>
         )}
 
-        {/* Import Results */}
+        {/* Import Results Summary */}
+        {importResult && status.status === 'complete' && (
+          <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+            <div className="flex items-start gap-3 mb-2">
+              <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-green-800">
+                  Import Complete
+                </p>
+                <div className="text-xs text-green-700 mt-1 space-y-0.5">
+                  <p>✓ {importResult.imported} event{importResult.imported !== 1 ? 's' : ''} imported successfully</p>
+                  {importResult.failed > 0 && (
+                    <p>⚠ {importResult.failed} event{importResult.failed !== 1 ? 's' : ''} failed</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Import Errors */}
         {importResult && importResult.errors && importResult.errors.length > 0 && (
           <div className="p-3 rounded-lg bg-red-50 border border-red-200 max-h-32 overflow-y-auto">
-            <p className="text-sm font-medium text-red-800 mb-2">Errors:</p>
+            <p className="text-sm font-medium text-red-800 mb-2">Failed Events:</p>
             <ul className="text-xs text-red-700 space-y-1">
               {importResult.errors.map((error, i) => (
                 <li key={i} className="truncate" title={error}>• {error}</li>
@@ -289,22 +479,70 @@ export const App = () => {
           </div>
         )}
 
-        {/* Import Button */}
-        {parsedData && status.status !== 'complete' && (
-          <button
-            onClick={handleImport}
-            disabled={isProcessing}
-            className={`
-              w-full py-3 px-4 rounded-sm font-medium text-white
-              transition-colors duration-200
-              ${isProcessing
-                ? 'bg-gray-400 cursor-not-allowed'
-                : 'bg-sc-blue hover:bg-sc-blue/90 active:bg-sc-blue/80'
-              }
-            `}
-          >
-            {isProcessing ? 'Processing...' : `Import ${parsedData.totalEvents} Event${parsedData.totalEvents !== 1 ? 's' : ''}`}
-          </button>
+        {/* Duplicate Warning Dialog */}
+        {duplicateWarning && (
+          <div className="p-4 rounded-lg bg-yellow-50 border border-yellow-200">
+            <div className="flex items-start gap-3 mb-3">
+              <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-yellow-800 mb-1">
+                  Duplicate Events Detected
+                </p>
+                <p className="text-xs text-yellow-700">
+                  {duplicateWarning.count} event{duplicateWarning.count !== 1 ? 's' : ''} may already exist in your calendar.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => handleImport(true)}
+                className="flex-1 py-2 px-3 rounded-sm text-sm font-medium text-white bg-sc-blue hover:bg-sc-blue/90 transition-colors"
+              >
+                Skip Duplicates
+              </button>
+              <button
+                onClick={() => handleImport(false)}
+                className="flex-1 py-2 px-3 rounded-sm text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 transition-colors"
+              >
+                Import All
+              </button>
+              <button
+                onClick={() => setDuplicateWarning(null)}
+                className="py-2 px-3 rounded-sm text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Import/Cancel Buttons */}
+        {parsedData && status.status !== 'complete' && !duplicateWarning && (
+          <>
+            {status.status === 'importing' ? (
+              <button
+                onClick={handleCancelImport}
+                className="w-full py-3 px-4 rounded-sm font-medium text-white bg-red-600 hover:bg-red-700 active:bg-red-800 transition-colors duration-200"
+              >
+                Cancel Import
+              </button>
+            ) : (
+              <button
+                onClick={handleCheckDuplicates}
+                disabled={isProcessing}
+                className={`
+                  w-full py-3 px-4 rounded-sm font-medium text-white
+                  transition-colors duration-200
+                  ${isProcessing
+                    ? 'bg-gray-400 cursor-not-allowed'
+                    : 'bg-sc-blue hover:bg-sc-blue/90 active:bg-sc-blue/80'
+                  }
+                `}
+              >
+                {isProcessing ? 'Processing...' : `Import ${parsedData.totalEvents} Event${parsedData.totalEvents !== 1 ? 's' : ''}`}
+              </button>
+            )}
+          </>
         )}
       </div>
 

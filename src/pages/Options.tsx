@@ -38,7 +38,8 @@ const Options = () => {
 
       setUserProfile(profile);
       setCalendars(cals);
-      setSelectedCalendar(defaultCal || cals.find( c => c.primary === true ).id);
+      const primaryCal = cals.find(c => c.primary === true);
+      setSelectedCalendar(defaultCal || primaryCal?.id || 'primary');
       setIsAuthenticated(true);
     } catch (err) {
       // Check if error is authentication-related

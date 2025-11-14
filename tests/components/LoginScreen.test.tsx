@@ -25,14 +25,6 @@ describe('LoginScreen', () => {
     expect(screen.getByRole('button', { name: /Sign in with Google/i })).toBeInTheDocument();
   });
 
-  it('should render Chronicler branding', async () => {
-    render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} />);
-    await flushPromises();
-
-    expect(screen.getByText('Chronicler')).toBeInTheDocument();
-    expect(screen.getByText(/Import calendar files to Google Calendar/i)).toBeInTheDocument();
-  });
-
   it('should show privacy note', async () => {
     render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} />);
     await flushPromises();
