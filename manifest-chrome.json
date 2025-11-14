@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Chronicler",
+  "version": "1.0.0",
+  "description": "Import calendar files to Google Calendar via drag-and-drop",
+
+  "permissions": [
+    "storage",
+    "identity"
+  ],
+
+  "host_permissions": [
+    "https://www.googleapis.com/*"
+  ],
+
+  "action": {
+    "default_icon": {
+      "16": "assets/chronicler-icon-16.png",
+      "32": "assets/chronicler-icon-32.png",
+      "48": "assets/chronicler-icon-48.png",
+      "128": "assets/chronicler-icon-128.png"
+    }
+  },
+
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+
+  "oauth2": {
+    "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.readonly",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile"
+    ]
+  },
+
+  "icons": {
+    "16": "assets/chronicler-icon-16.png",
+    "32": "assets/chronicler-icon-32.png",
+    "48": "assets/chronicler-icon-48.png",
+    "128": "assets/chronicler-icon-128.png"
+  },
+
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

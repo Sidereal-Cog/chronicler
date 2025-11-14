@@ -1,68 +1,49 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+@import "tailwindcss";
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+/* Sidereal Cog Brand Design Tokens */
+@theme {
+  /* Brand Colors */
+  --color-sc-navy: #1a1f3a;
+  --color-sc-blue: #4a9eff;
+  --color-sc-silver: #c0c8d8;
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Background Colors */
+  --color-sc-white: #ffffff;
+  --color-sc-void: #0a0e1a;
+  --color-sc-midnight: #0f1229;
+
+  /* Text Colors - Light Mode */
+  --color-sc-text-primary: #1a1f3a;
+  --color-sc-text-secondary: #6a7489;
+  --color-sc-text-tertiary: #8a94a9;
+
+  /* Text Colors - Dark Mode */
+  --color-sc-text-dark-primary: #c0c8d8;
+  --color-sc-text-dark-secondary: #7a8499;
+  --color-sc-text-dark-tertiary: #5a6479;
+
+  /* Semantic Colors */
+  --color-sc-success: #10b981;
+  --color-sc-warning: #f59e0b;
+  --color-sc-error: #ef4444;
+  --color-sc-info: #3b82f6;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
+/* Base styles */
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
+#root {
+  width: 100%;
+  height: 100%;
 }

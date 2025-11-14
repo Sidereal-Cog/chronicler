@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "Chronicler",
+  "version": "1.0.0",
+  "description": "Import calendar files to Google Calendar via drag-and-drop",
+
+  "permissions": [
+    "storage",
+    "identity"
+  ],
+
+  "host_permissions": [
+    "https://www.googleapis.com/*"
+  ],
+
+  "action": {
+    "default_icon": {
+      "16": "assets/chronicler-icon-16.png",
+      "32": "assets/chronicler-icon-32.png",
+      "48": "assets/chronicler-icon-48.png",
+      "128": "assets/chronicler-icon-128.png"
+    }
+  },
+
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+
+  "icons": {
+    "16": "assets/chronicler-icon-16.png",
+    "32": "assets/chronicler-icon-32.png",
+    "48": "assets/chronicler-icon-48.png",
+    "128": "assets/chronicler-icon-128.png"
+  },
+
+  "oauth2": {
+    "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.readonly",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile"
+    ]
+  },
+
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "chronicler@siderealcog.com",
+      "strict_min_version": "112.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

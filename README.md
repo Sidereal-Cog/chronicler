@@ -1,73 +1,302 @@
-# React + TypeScript + Vite
+# Chronicler
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+> By [Sidereal Cog](https://github.com/sidereal-cog)
 
-Currently, two official plugins are available:
+A browser extension that imports calendar files into Google Calendar via drag-and-drop.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Features
 
-## React Compiler
+- **Drag & Drop Interface**: Simply drag an .ics file into the extension popup
+- **Google Calendar Integration**: Automatically imports events to your Google Calendar
+- **Progress Tracking**: Real-time progress updates during import
+- **Error Handling**: Clear error messages and partial import support
+- **Multi-Browser Support**: Works on Chrome, Brave, and Firefox
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Tech Stack
 
-## Expanding the ESLint configuration
+- **React 19** with TypeScript
+- **Tailwind CSS** for styling
+- **Vite** for building
+- **webextension-polyfill** for cross-browser compatibility
+- **ical.js** for parsing ICS files
+- **Manifest V3** for modern extension API
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Setup
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### Prerequisites
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- Node.js 18+ installed
+- npm or pnpm
+- Google Cloud Project with Calendar API enabled
+- OAuth 2.0 Client ID configured
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Google Cloud Setup
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Create a new project or select an existing one
+3. Enable the Google Calendar API
+4. Configure OAuth consent screen (see detailed steps in FAQ below)
+5. Create **two** OAuth 2.0 Client IDs:
+
+   **Development Client ID:**
+   - Application type: Chrome Extension
+   - Name: "Chronicler Dev"
+   - Application ID: Your unpacked extension ID (get from chrome://extensions after loading)
+   - Copy the Client ID → This is your `VITE_OAUTH_CLIENT_ID_DEV`
+
+   **Production Client ID:**
+   - Application type: Chrome Extension
+   - Name: "Chronicler Prod"
+   - Application ID: Your production extension ID (from Chrome Web Store or production unpacked)
+   - Copy the Client ID → This is your `VITE_OAUTH_CLIENT_ID_PROD`
+
+   **Note:** If you only have one environment, you can create just one Client ID and use it for both.
+
+### Installation
+
+1. Clone the repository:
+   ```bash
+   git clone <repository-url>
+   cd chronicler
+   ```
+
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Configure OAuth Client ID - **Choose one approach:**
+
+   **Option A: Direct in manifest (Recommended - simpler)**
+   - Edit `manifest-chrome.json` and replace `YOUR_CLIENT_ID`:
+     ```json
+     "oauth2": {
+       "client_id": "123456-abc.apps.googleusercontent.com",
+       ...
+     }
+     ```
+   - ✅ Safe to commit (Client ID is public)
+   - ✅ Simpler setup
+   - ✅ Works immediately
+
+   **Option B: Environment variable (Recommended - for dev + prod)**
+   - Copy `.env.example` to `.env`:
+     ```bash
+     cp .env.example .env
+     ```
+   - Edit `.env` and add **both** Client IDs:
+     ```
+     VITE_OAUTH_CLIENT_ID_DEV=your-dev-client-id.apps.googleusercontent.com
+     VITE_OAUTH_CLIENT_ID_PROD=your-prod-client-id.apps.googleusercontent.com
+     ```
+   - ✅ Separate Client IDs for dev and production
+   - ✅ Build automatically uses correct ID based on mode
+   - ⚠️ `.env` is gitignored, won't be committed
+   - ℹ️ Dev builds use `_DEV`, production builds use `_PROD`
+
+   **Why two Client IDs?**
+   - Unpacked extensions (dev) get a different extension ID than published extensions
+   - Google OAuth requires Client IDs to be restricted to specific extension IDs
+   - You need one Client ID for your dev extension ID, another for production
+
+4. Generate icons:
+   ```bash
+   node generate-icons.mjs
+   ```
+
+5. Build the extension:
+   ```bash
+   # For Chrome/Brave
+   npm run build:chrome
+
+   # For Firefox
+   npm run build:firefox
+
+   # For both
+   npm run build
+   ```
+
+### Loading the Extension
+
+#### Chrome/Brave
+
+1. Open `chrome://extensions/` (or `brave://extensions/`)
+2. Enable "Developer mode"
+3. Click "Load unpacked"
+4. Select the `dist/chrome` directory
+
+#### Firefox
+
+1. Open `about:debugging#/runtime/this-firefox`
+2. Click "Load Temporary Add-on"
+3. Select `dist/firefox/manifest.json`
+
+## Development
+
+### Dev Mode
+
+Watch mode for development (rebuilds on file changes):
+
+```bash
+# Chrome/Brave
+npm run dev
+
+# Firefox
+npm run dev:firefox
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+After making changes, refresh the extension in your browser.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Project Structure
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
 ```
+chronicler/
+├── src/
+│   ├── App.tsx                  # Main UI component
+│   ├── background.ts            # Service worker/background script
+│   ├── types.ts                 # TypeScript interfaces
+│   ├── main.tsx                 # React entry point
+│   ├── index.css                # Tailwind imports
+│   └── utils/
+│       ├── browserApi.ts        # Browser API wrappers
+│       ├── icsParser.ts         # ICS file parser
+│       └── googleCalendar.ts    # Google Calendar API
+├── public/
+│   ├── icon-16.png
+│   ├── icon-48.png
+│   └── icon-128.png
+├── manifest-chrome.json         # Chrome manifest
+├── manifest-firefox.json        # Firefox manifest
+├── vite.config.ts               # Vite configuration
+└── tailwind.config.js           # Tailwind configuration
+```
+
+## Usage
+
+1. Click the Chronicler extension icon in your browser
+2. Drag and drop an .ics file onto the drop zone, or click to browse
+3. The extension will parse the file and show the number of events found
+4. Click the "Import" button
+5. Authenticate with Google (first time only)
+6. Wait for the import to complete
+
+## Testing
+
+Chronicler uses [Vitest](https://vitest.dev/) and [React Testing Library](https://testing-library.com/react) for testing.
+
+### Running Tests
+
+```bash
+# Run tests in watch mode
+npm test
+
+# Run tests once (CI mode)
+npm run test:run
+
+# Run tests with UI
+npm run test:ui
+
+# Run tests with coverage
+npm run test:coverage
+```
+
+### Test Structure
+
+- **Unit Tests** (`tests/unit/`) - Test utility functions for ICS parsing, browser APIs, and Google Calendar integration
+- **Component Tests** (`tests/components/`) - Test React components with user interactions
+- **Setup** (`tests/setup.ts`) - Global test configuration and mocks for browser APIs
+
+### Coverage Goals
+
+- 80%+ coverage for critical paths (ICS parsing, import logic, OAuth flow)
+- 100% coverage for utility functions
+- 60%+ coverage for UI components
+
+See [TESTING.md](./TESTING.md) for detailed testing guide and best practices.
+
+## Architecture
+
+The extension follows the conventions outlined in `ai_instructions/CHROME_EXTENSION_GUIDE.md`:
+
+- **TypeScript Strict Mode**: Full type safety
+- **Functional React**: Hooks only, no class components
+- **Tailwind CSS**: Utility-first styling
+- **Browser API Isolation**: Browser APIs wrapped in `utils/browserApi.ts`
+- **Type Guards**: Proper message validation
+- **Cross-Browser**: Uses `webextension-polyfill` for compatibility
+
+## Permissions
+
+The extension requires the following permissions:
+
+- `storage`: Store authentication tokens
+- `identity`: OAuth authentication with Google
+- `https://www.googleapis.com/*`: Access Google Calendar API
+
+## Security
+
+### Is the Client ID Safe to Commit?
+
+**Yes!** ✅ The OAuth Client ID is safe to include in your repository because:
+
+1. **It's a public identifier, not a secret**
+   - Client ID = identifies your app (public)
+   - Client Secret = authenticates your app (secret - extensions don't use this)
+
+2. **Chrome extensions use a simplified OAuth flow**
+   - No Client Secret required
+   - Security comes from extension ID restrictions
+   - Users must explicitly grant consent
+
+3. **Anyone who installs your extension can see it anyway**
+   - The manifest.json is visible in the extension files
+   - It's meant to be public information
+
+4. **Google's security protections**
+   - Client ID is restricted to your specific extension ID
+   - Only your extension can use that Client ID
+   - Users approve scopes on OAuth consent screen
+   - You can revoke access at any time in Google Cloud Console
+
+### What IS Secret?
+
+- **Never commit**: OAuth Client Secrets (not used in extensions)
+- **Never commit**: API keys with write access
+- **Never commit**: User tokens or credentials
+
+The `.env` approach is optional for managing multiple environments, not required for security.
+
+## Limitations
+
+- Google Calendar API has rate limits
+- Large .ics files (1000+ events) may take several minutes to import
+- OAuth token expires after 1 hour (will re-authenticate automatically)
+- Firefox requires the extension ID to be configured in manifest
+
+## Troubleshooting
+
+### Authentication Issues
+
+- Ensure your OAuth Client ID is correct in the manifest
+- Add the extension ID to your Google Cloud OAuth consent screen
+- Clear cached tokens: Right-click extension → Inspect → Console → Call `clearAuth()`
+
+### Build Errors
+
+- Delete `node_modules` and reinstall: `rm -rf node_modules && npm install`
+- Clear Vite cache: `rm -rf node_modules/.vite`
+- Ensure TypeScript is up to date: `npm install -D typescript@latest`
+
+### Extension Not Loading
+
+- Check that all icons are generated in the `public/` directory
+- Verify the manifest file exists in the dist directory
+- Check browser console for errors (F12)
+
+## Contributing
+
+Follow the coding standards in `ai_instructions/CHROME_EXTENSION_GUIDE.md` and `ai_instructions/QUICK_REFERENCE.md`.
+
+## License
+
+MIT

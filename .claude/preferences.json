@@ -1,0 +1,72 @@
+{
+  "projectName": "Chronicler",
+  "description": "Browser extension for importing ICS files to Google Calendar",
+
+  "behavior": {
+    "answerQuestionsOnly": true,
+    "waitForInstructions": true,
+    "noAutoImplementation": true,
+    "askBeforeArchitecturalChanges": true,
+    "askBeforeCreatingFiles": false,
+    "askBeforeModifyingExistingFiles": false
+  },
+
+  "codeStyle": {
+    "typescript": {
+      "strict": true,
+      "explicitReturnTypes": true,
+      "useTypeGuards": true
+    },
+    "react": {
+      "functionalComponentsOnly": true,
+      "hooksOnly": true,
+      "alwaysCleanupEffects": true
+    },
+    "styling": {
+      "framework": "tailwind",
+      "noCustomCSS": true,
+      "noInlineStyles": true,
+      "inlineStylesAllowedFor": ["dynamic calculations"]
+    },
+    "browserAPIs": {
+      "usePolyfill": true,
+      "isolateInUtils": true,
+      "neverUseChromeDirectly": true
+    }
+  },
+
+  "testing": {
+    "required": false,
+    "framework": null,
+    "note": "No tests currently, consider adding in future"
+  },
+
+  "git": {
+    "commitStyle": "detailed",
+    "autoCommit": false,
+    "autoPush": false
+  },
+
+  "todos": {
+    "useForComplexTasks": true,
+    "minimumSteps": 3,
+    "updateInRealtime": true,
+    "oneInProgressAtATime": true
+  },
+
+  "documentation": {
+    "addEmojis": false,
+    "createREADME": false,
+    "updateExistingDocs": true
+  },
+
+  "references": {
+    "guidelines": [
+      "ai_instructions/CHROME_EXTENSION_GUIDE.md",
+      "ai_instructions/QUICK_REFERENCE.md"
+    ],
+    "context": [
+      ".claude/context.md"
+    ]
+  }
+}
