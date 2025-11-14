@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   importEventsToCalendar,
   createCalendarEvent,
   listCalendars,
-  testCalendarAccess
+  testCalendarAccess,
+  detectDuplicates,
+  listCalendarEvents
 } from '../../src/utils/googleCalendar';
 import type { CalendarEvent } from '../../src/types';
 
@@ -99,6 +101,357 @@ describe('googleCalendar', () => {
       await expect(
         createCalendarEvent(mockEvent, 'test_token', 'primary')
       ).rejects.toThrow('HTTP 500: Internal Server Error');
+    }, 10000);
+  });
+
+  describe('createCalendarEvent with retry logic', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should retry on 429 rate limit error and succeed', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      // First call fails with 429, second succeeds
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          statusText: 'Too Many Requests',
+          json: () => Promise.resolve({ error: { message: 'HTTP 429: Rate limit exceeded' } })
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+
+      // Fast-forward through the retry delay (1 second)
+      await vi.advanceTimersByTimeAsync(1000);
+
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry on 500 server error with exponential backoff', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      // Fail twice, succeed on third
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 500,
+          statusText: 'Internal Server Error',
+          json: () => Promise.resolve({ error: { message: 'HTTP 500: Server error' } })
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 500,
+          statusText: 'Internal Server Error',
+          json: () => Promise.resolve({ error: { message: 'HTTP 500: Server error' } })
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+
+      // First retry after 1 second
+      await vi.advanceTimersByTimeAsync(1000);
+      // Second retry after 2 seconds (exponential backoff)
+      await vi.advanceTimersByTimeAsync(2000);
+
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('should retry on 502 bad gateway error', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 502,
+          statusText: 'Bad Gateway',
+          json: () => Promise.resolve({ error: { message: 'HTTP 502: Bad gateway' } })
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+      await vi.advanceTimersByTimeAsync(1000);
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry on 503 service unavailable error', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          json: () => Promise.resolve({ error: { message: 'HTTP 503: Service unavailable' } })
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+      await vi.advanceTimersByTimeAsync(1000);
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry on network error (Failed to fetch)', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch)
+        .mockRejectedValueOnce(new Error('Failed to fetch'))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+      await vi.advanceTimersByTimeAsync(1000);
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry on NetworkError', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch)
+        .mockRejectedValueOnce(new Error('NetworkError when attempting to fetch'))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+      await vi.advanceTimersByTimeAsync(1000);
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should NOT retry on 400 bad request error', async () => {
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        json: () => Promise.resolve({ error: { message: 'Invalid request' } })
+      } as Response);
+
+      await expect(
+        createCalendarEvent(mockEvent, 'test_token')
+      ).rejects.toThrow('Invalid request');
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should NOT retry on 401 unauthorized error', async () => {
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: () => Promise.resolve({ error: { message: 'Unauthorized' } })
+      } as Response);
+
+      await expect(
+        createCalendarEvent(mockEvent, 'test_token')
+      ).rejects.toThrow('Unauthorized');
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should NOT retry on 403 forbidden error', async () => {
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        status: 403,
+        statusText: 'Forbidden',
+        json: () => Promise.resolve({ error: { message: 'Access denied' } })
+      } as Response);
+
+      await expect(
+        createCalendarEvent(mockEvent, 'test_token')
+      ).rejects.toThrow('Access denied');
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should NOT retry on 404 not found error', async () => {
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        status: 404,
+        statusText: 'Not Found',
+        json: () => Promise.resolve({ error: { message: 'Calendar not found' } })
+      } as Response);
+
+      await expect(
+        createCalendarEvent(mockEvent, 'test_token')
+      ).rejects.toThrow('Calendar not found');
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should exhaust all retries and throw final error', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      // All attempts fail with retryable error
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        json: () => Promise.resolve({ error: { message: 'HTTP 500: Persistent server error' } })
+      } as Response);
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+
+      // Advance through all retry delays (1s, 2s, 4s)
+      await vi.advanceTimersByTimeAsync(1000);
+      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(4000);
+
+      await expect(promise).rejects.toThrow('HTTP 500: Persistent server error');
+
+      // Should try 4 times total (initial + 3 retries)
+      expect(global.fetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('should succeed on first attempt without retrying', async () => {
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ id: 'event_123' })
+      } as Response);
+
+      await createCalendarEvent(mockEvent, 'test_token');
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should verify exponential backoff timing progression', async () => {
+      vi.useFakeTimers();
+      const mockEvent: CalendarEvent = {
+        summary: 'Test Event',
+        start: { dateTime: '2024-01-15T10:00:00Z' },
+        end: { dateTime: '2024-01-15T11:00:00Z' }
+      };
+
+      let attempt = 0;
+      const attemptTimes: number[] = [];
+
+      vi.mocked(global.fetch).mockImplementation(async () => {
+        attemptTimes.push(Date.now());
+        attempt++;
+
+        if (attempt <= 3) {
+          return {
+            ok: false,
+            status: 429,
+            statusText: 'Too Many Requests',
+            json: () => Promise.resolve({ error: { message: 'HTTP 429: Rate limit' } })
+          } as Response;
+        }
+
+        return {
+          ok: true,
+          json: () => Promise.resolve({ id: 'event_123' })
+        } as Response;
+      });
+
+      const promise = createCalendarEvent(mockEvent, 'test_token');
+
+      // Advance through delays and verify timing
+      await vi.advanceTimersByTimeAsync(1000); // 1st retry after 1s
+      await vi.advanceTimersByTimeAsync(2000); // 2nd retry after 2s
+      await vi.advanceTimersByTimeAsync(4000); // 3rd retry after 4s
+
+      await promise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(4);
+
+      // Verify exponential backoff delays (1s, 2s, 4s)
+      expect(attemptTimes[1] - attemptTimes[0]).toBe(1000);
+      expect(attemptTimes[2] - attemptTimes[1]).toBe(2000);
+      expect(attemptTimes[3] - attemptTimes[2]).toBe(4000);
     });
   });
 
@@ -356,6 +709,212 @@ describe('googleCalendar', () => {
       const hasAccess = await testCalendarAccess('test_token');
 
       expect(hasAccess).toBe(false);
+    });
+  });
+
+  describe('detectDuplicates and eventsAreEqual', () => {
+    const createEvent = (summary: string, start: string, end: string): CalendarEvent => ({
+      summary,
+      start: { dateTime: start },
+      end: { dateTime: end }
+    });
+
+    it('should detect no duplicates when calendar is empty', async () => {
+      const eventsToImport = [
+        createEvent('Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z')
+      ];
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [] })
+      } as Response);
+
+      const result = await detectDuplicates(eventsToImport, 'test_token');
+
+      expect(result.duplicates).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    it('should detect exact duplicate (same summary, start, end)', async () => {
+      const eventToImport = createEvent('Team Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+      const existingEvent = createEvent('Team Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [existingEvent] })
+      } as Response);
+
+      const result = await detectDuplicates([eventToImport], 'test_token');
+
+      expect(result.duplicates).toEqual([0]);
+      expect(result.total).toBe(1);
+    });
+
+    it('should detect duplicate with case-insensitive summary matching', async () => {
+      const eventToImport = createEvent('team meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+      const existingEvent = createEvent('TEAM MEETING', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [existingEvent] })
+      } as Response);
+
+      const result = await detectDuplicates([eventToImport], 'test_token');
+
+      expect(result.duplicates).toEqual([0]);
+      expect(result.total).toBe(1);
+    });
+
+    it('should NOT detect duplicate when summary differs', async () => {
+      const eventToImport = createEvent('Team Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+      const existingEvent = createEvent('Staff Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [existingEvent] })
+      } as Response);
+
+      const result = await detectDuplicates([eventToImport], 'test_token');
+
+      expect(result.duplicates).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    it('should NOT detect duplicate when start time differs', async () => {
+      const eventToImport = createEvent('Team Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+      const existingEvent = createEvent('Team Meeting', '2024-01-15T14:00:00Z', '2024-01-15T15:00:00Z');
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [existingEvent] })
+      } as Response);
+
+      const result = await detectDuplicates([eventToImport], 'test_token');
+
+      expect(result.duplicates).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    it('should NOT detect duplicate when end time differs', async () => {
+      const eventToImport = createEvent('Team Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z');
+      const existingEvent = createEvent('Team Meeting', '2024-01-15T10:00:00Z', '2024-01-15T12:00:00Z');
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [existingEvent] })
+      } as Response);
+
+      const result = await detectDuplicates([eventToImport], 'test_token');
+
+      expect(result.duplicates).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    it('should detect duplicates for all-day events (using date field)', async () => {
+      const eventToImport: CalendarEvent = {
+        summary: 'Birthday',
+        start: { date: '2024-01-15' },
+        end: { date: '2024-01-16' }
+      };
+      const existingEvent: CalendarEvent = {
+        summary: 'Birthday',
+        start: { date: '2024-01-15' },
+        end: { date: '2024-01-16' }
+      };
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [existingEvent] })
+      } as Response);
+
+      const result = await detectDuplicates([eventToImport], 'test_token');
+
+      expect(result.duplicates).toEqual([0]);
+      expect(result.total).toBe(1);
+    });
+
+    it('should detect multiple duplicates in batch import', async () => {
+      const eventsToImport = [
+        createEvent('Meeting 1', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z'),
+        createEvent('Meeting 2', '2024-01-16T10:00:00Z', '2024-01-16T11:00:00Z'),
+        createEvent('Meeting 3', '2024-01-17T10:00:00Z', '2024-01-17T11:00:00Z')
+      ];
+
+      const existingEvents = [
+        createEvent('Meeting 1', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z'),
+        createEvent('Meeting 3', '2024-01-17T10:00:00Z', '2024-01-17T11:00:00Z')
+      ];
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: existingEvents })
+      } as Response);
+
+      const result = await detectDuplicates(eventsToImport, 'test_token');
+
+      expect(result.duplicates).toEqual([0, 2]);
+      expect(result.total).toBe(2);
+    });
+
+    it('should handle empty events to import array', async () => {
+      const result = await detectDuplicates([], 'test_token');
+
+      expect(result.duplicates).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    it('should use correct date range for API query', async () => {
+      const eventsToImport = [
+        createEvent('Early Event', '2024-01-10T10:00:00Z', '2024-01-10T11:00:00Z'),
+        createEvent('Middle Event', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z'),
+        createEvent('Late Event', '2024-01-20T10:00:00Z', '2024-01-20T11:00:00Z')
+      ];
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [] })
+      } as Response);
+
+      await detectDuplicates(eventsToImport, 'test_token');
+
+      const fetchCall = vi.mocked(global.fetch).mock.calls[0][0] as string;
+      expect(fetchCall).toContain('timeMin=');
+      expect(fetchCall).toContain('timeMax=');
+      expect(fetchCall).toContain('2024-01-10');
+      expect(fetchCall).toContain('2024-01-20');
+    });
+
+    it('should use custom calendar ID when provided', async () => {
+      const eventsToImport = [
+        createEvent('Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z')
+      ];
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ items: [] })
+      } as Response);
+
+      await detectDuplicates(eventsToImport, 'test_token', 'custom@example.com');
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('calendars/custom%40example.com/events'),
+        expect.any(Object)
+      );
+    });
+
+    it('should throw error when listCalendarEvents fails', async () => {
+      const eventsToImport = [
+        createEvent('Meeting', '2024-01-15T10:00:00Z', '2024-01-15T11:00:00Z')
+      ];
+
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        statusText: 'Unauthorized'
+      } as Response);
+
+      await expect(
+        detectDuplicates(eventsToImport, 'test_token')
+      ).rejects.toThrow('Failed to fetch events: Unauthorized');
     });
   });
 });

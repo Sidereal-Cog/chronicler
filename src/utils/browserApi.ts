@@ -1,5 +1,5 @@
 import browser from 'webextension-polyfill';
-import type { BackgroundMessage, BackgroundResponse } from '../types';
+import type { BackgroundMessage, BackgroundResponse, UserProfile, Calendar } from '../types';
 
 // Browser API wrapper functions - isolates browser APIs from React components
 
@@ -56,21 +56,21 @@ export const removeData = async (key: string): Promise<void> => {
   await browser.storage.local.remove(key);
 };
 
-export const getUserProfile = async (): Promise<any> => {
+export const getUserProfile = async (): Promise<UserProfile> => {
   const response = await browser.runtime.sendMessage({
     type: 'GET_USER_PROFILE'
   } as BackgroundMessage);
 
   const result = response as BackgroundResponse;
 
-  if (result.success) {
-    return result.data;
+  if (result.success && result.data) {
+    return result.data as UserProfile;
   } else {
     throw new Error(result.error || 'Failed to get user profile');
   }
 };
 
-export const getCalendars = async (): Promise<any[]> => {
+export const getCalendars = async (): Promise<Calendar[]> => {
   const response = await browser.runtime.sendMessage({
     type: 'GET_CALENDARS'
   } as BackgroundMessage);
@@ -78,7 +78,7 @@ export const getCalendars = async (): Promise<any[]> => {
   const result = response as BackgroundResponse;
 
   if (result.success && Array.isArray(result.data)) {
-    return result.data;
+    return result.data as Calendar[];
   } else {
     throw new Error(result.error || 'Failed to get calendars');
   }
