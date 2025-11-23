@@ -5,7 +5,7 @@
   "description": "Browser extension to import calendar files into Google Calendar via drag-and-drop",
   "author": "Sidereal Cog",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "dev": "vite build --watch --mode development",
     "dev:firefox": "vite build --watch --mode development-firefox",
