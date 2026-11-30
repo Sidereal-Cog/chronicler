@@ -5,28 +5,54 @@
   /* Brand Colors */
   --color-sc-navy: #1a1f3a;
   --color-sc-blue: #4a9eff;
+  --color-sc-blue-dark: #166aca;
+  --color-sc-blue-darker: #1257a5;
   --color-sc-silver: #c0c8d8;
 
   /* Background Colors */
   --color-sc-white: #ffffff;
+  --color-sc-off-white: #f9fafb;
   --color-sc-void: #0a0e1a;
   --color-sc-midnight: #0f1229;
 
   /* Text Colors - Light Mode */
   --color-sc-text-primary: #1a1f3a;
-  --color-sc-text-secondary: #6a7489;
-  --color-sc-text-tertiary: #8a94a9;
+  --color-sc-text-secondary: #5a6479;
+  --color-sc-text-tertiary: #687287;
 
   /* Text Colors - Dark Mode */
   --color-sc-text-dark-primary: #c0c8d8;
-  --color-sc-text-dark-secondary: #7a8499;
-  --color-sc-text-dark-tertiary: #5a6479;
+  --color-sc-text-dark-secondary: #969fb3;
+  --color-sc-text-dark-tertiary: #828ca1;
 
-  /* Semantic Colors */
+  /* Border Colors */
+  --color-sc-border: #e5e7eb;
+  --color-sc-border-input: #858fa4;
+
+  /* Semantic Colors - Fills and Decoration */
   --color-sc-success: #10b981;
   --color-sc-warning: #f59e0b;
   --color-sc-error: #ef4444;
   --color-sc-info: #3b82f6;
+
+  /* Semantic Colors - Text and Meaningful Icons */
+  --color-sc-success-text: #047857;
+  --color-sc-warning-text: #b45309;
+  --color-sc-error-text: #b91c1c;
+
+  /* Destructive Buttons */
+  --color-sc-destructive: #dc2626;
+
+  /* Border Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(26, 31, 58, 0.12);
+  --shadow-md: 0 4px 6px rgba(26, 31, 58, 0.15);
+  --shadow-lg: 0 10px 25px rgba(26, 31, 58, 0.20);
+  --shadow-xl: 0 20px 40px rgba(26, 31, 58, 0.25);
 }
 
 /* Base styles */
@@ -36,7 +62,7 @@
 
 body {
   margin: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+  font-family: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
     sans-serif;
   -webkit-font-smoothing: antialiased;

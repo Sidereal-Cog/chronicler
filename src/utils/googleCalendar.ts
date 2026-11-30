@@ -6,6 +6,21 @@ const INITIAL_RETRY_DELAY = 1000; // 1 second
 
 // Google Calendar API integration
 
+// Thrown when Google rejects the access token
+export class AuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuthError';
+  }
+}
+
+interface ImportOptions {
+  // Stops the import before the next event
+  signal?: AbortSignal;
+  // Returns a new access token. Called at most once per import.
+  refreshToken?: () => Promise<string>;
+}
+
 // Retry wrapper with exponential backoff
 async function retryWithBackoff<T>(
   fn: () => Promise<T>,
@@ -41,8 +56,11 @@ export const importEventsToCalendar = async (
   events: CalendarEvent[],
   accessToken: string,
   calendarId: string = 'primary',
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  { signal, refreshToken }: ImportOptions = {}
 ): Promise<ImportResult> => {
+  let token = accessToken;
+  let hasRefreshed = false;
   const result: ImportResult = {
     success: true,
     imported: 0,
@@ -51,19 +69,40 @@ export const importEventsToCalendar = async (
   };
 
   for (let i = 0; i < events.length; i++) {
-    try {
-      await createCalendarEvent(events[i], accessToken, calendarId);
-      result.imported++;
+    if (signal?.aborted) {
+      result.cancelled = true;
+      break;
+    }
 
-      if (onProgress) {
-        onProgress(i + 1, events.length);
-      }
+    try {
+      await createCalendarEvent(events[i], token, calendarId);
+      result.imported++;
     } catch (error) {
+      if (error instanceof AuthError) {
+        if (!refreshToken || hasRefreshed) {
+          throw error;
+        }
+
+        hasRefreshed = true;
+        try {
+          token = await refreshToken();
+        } catch (refreshError) {
+          console.error('Re-authentication failed:', refreshError);
+          throw error;
+        }
+
+        // Retry only this event, so events already imported aren't created again
+        i--;
+        continue;
+      }
+
       result.failed++;
       const errorMsg = error instanceof Error ? error.message : 'Unknown error';
       result.errors?.push(`Event "${events[i].summary}": ${errorMsg}`);
       console.error(`Failed to import event ${i}:`, error);
     }
+
+    onProgress?.(i + 1, events.length);
   }
 
   result.success = result.failed === 0;
@@ -89,10 +128,9 @@ export const createCalendarEvent = async (
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
-      throw new Error(
-        errorData?.error?.message ||
-        `HTTP ${response.status}: ${response.statusText}`
-      );
+      const message = errorData?.error?.message ||
+        `HTTP ${response.status}: ${response.statusText}`;
+      throw response.status === 401 ? new AuthError(message) : new Error(message);
     }
   });
 };

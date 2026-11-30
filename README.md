@@ -26,6 +26,7 @@ A browser extension that imports calendar files into Google Calendar via drag-an
 ### Prerequisites
 
 - Node.js 18+ installed
+- Firefox 140+ if testing in Firefox
 - npm or pnpm
 - Google Cloud Project with Calendar API enabled
 - OAuth 2.0 Client ID configured
@@ -75,9 +76,9 @@ A browser extension that imports calendar files into Google Calendar via drag-an
        ...
      }
      ```
-   - ✅ Safe to commit (Client ID is public)
-   - ✅ Simpler setup
-   - ✅ Works immediately
+   - Safe to commit (Client ID is public)
+   - Simpler setup
+   - Works immediately
 
    **Option B: Environment variable (Recommended - for dev + prod)**
    - Copy `.env.example` to `.env`:
@@ -89,10 +90,10 @@ A browser extension that imports calendar files into Google Calendar via drag-an
      VITE_OAUTH_CLIENT_ID_DEV=your-dev-client-id.apps.googleusercontent.com
      VITE_OAUTH_CLIENT_ID_PROD=your-prod-client-id.apps.googleusercontent.com
      ```
-   - ✅ Separate Client IDs for dev and production
-   - ✅ Build automatically uses correct ID based on mode
-   - ⚠️ `.env` is gitignored, won't be committed
-   - ℹ️ Dev builds use `_DEV`, production builds use `_PROD`
+   - Separate Client IDs for dev and production
+   - Build automatically uses correct ID based on mode
+   - `.env` is gitignored, won't be committed
+   - Dev builds use `_DEV`, production builds use `_PROD`
 
    **Why two Client IDs?**
    - Unpacked extensions (dev) get a different extension ID than published extensions
@@ -170,8 +171,7 @@ chronicler/
 ├── options.html                 # Options page
 ├── manifest-chrome.json         # Chrome manifest
 ├── manifest-firefox.json        # Firefox manifest
-├── vite.config.ts               # Vite configuration
-└── tailwind.config.js           # Tailwind configuration
+└── vite.config.ts               # Vite configuration
 ```
 
 ## Usage
@@ -240,7 +240,7 @@ The extension requires the following permissions:
 
 ### Is the Client ID Safe to Commit?
 
-**Yes!** ✅ The OAuth Client ID is safe to include in your repository because:
+**Yes.** The OAuth Client ID is safe to include in your repository because:
 
 1. **It's a public identifier, not a secret**
    - Client ID = identifies your app (public)
@@ -275,6 +275,7 @@ The `.env` approach is optional for managing multiple environments, not required
 - Large .ics files (1000+ events) may take several minutes to import
 - OAuth token expires after 1 hour (will re-authenticate automatically)
 - Firefox requires the extension ID to be configured in manifest
+- Firefox 140 or later is required
 
 ## Troubleshooting
 
@@ -282,7 +283,7 @@ The `.env` approach is optional for managing multiple environments, not required
 
 - Ensure your OAuth Client ID is correct in the manifest
 - Add the extension ID to your Google Cloud OAuth consent screen
-- Clear the stored token: Open the options page and select Logout
+- Clear the stored token: Open the options page and select Sign out
 
 ### Build Errors
 
@@ -302,4 +303,6 @@ Follow the coding standards in [CLAUDE.md](.claude/CLAUDE.md).
 
 ## License
 
-MIT
+The source code is licensed under the [MIT License](LICENSE).
+
+Sidereal Cog brand assets, including the Sidereal Cog and Chronicler names, logos, and icons, are not covered by the MIT License. See [NOTICE](NOTICE).

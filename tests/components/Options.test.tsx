@@ -227,7 +227,7 @@ describe('Options', () => {
       render(<Options />);
       await flushPromises();
 
-      const logoutButton = await screen.findByRole('button', { name: /Logout/i });
+      const logoutButton = await screen.findByRole('button', { name: 'Sign out' });
 
       await act(async () => {
         await user.click(logoutButton);
@@ -286,7 +286,7 @@ describe('Options', () => {
       await flushPromises();
 
       expect(await screen.findByText(/Version:/i)).toBeInTheDocument();
-      expect(screen.getByText('0.1.0-alpha.1')).toBeInTheDocument();
+      expect(screen.getByText('9.8.7')).toBeInTheDocument();
     });
 
     it('should display about information', async () => {
@@ -324,7 +324,7 @@ describe('Options', () => {
       render(<Options />);
       await flushPromises();
 
-      const logoutButton = await screen.findByRole('button', { name: /Logout/i });
+      const logoutButton = await screen.findByRole('button', { name: 'Sign out' });
 
       await act(async () => {
         await user.click(logoutButton);

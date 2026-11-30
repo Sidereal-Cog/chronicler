@@ -491,7 +491,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       expect(parseICSFileSpy).toHaveBeenCalledWith(file);
@@ -548,7 +548,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       expect(await screen.findByRole('button', { name: /Import 1 Event/i })).toBeInTheDocument();
@@ -583,7 +583,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent, 'events.ics');
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       expect(await screen.findByText(/Found 3 events in events.ics/i)).toBeInTheDocument();
@@ -597,7 +597,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = new File(['test'], 'test.txt', { type: 'text/plain' });
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       expect(await screen.findByText(/Please drop a valid .ics or .ical file/i)).toBeInTheDocument();
@@ -614,7 +614,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile('invalid content');
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       expect(await screen.findByText('Invalid ICS format')).toBeInTheDocument();
@@ -653,7 +653,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       const importButton = await screen.findByRole('button', { name: /Import 1 Event/i });
@@ -701,7 +701,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       const importButton = await screen.findByRole('button', { name: /Import 3 Events/i });
@@ -741,7 +741,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       const importButton = await screen.findByRole('button', { name: /Import 3 Events/i });
@@ -767,7 +767,7 @@ END:VCALENDAR`;
       const dropZone = await screen.findByText(/Drop your .ics file here/i);
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('div')!, file);
+      await simulateDrop(dropZone.closest('button')!, file);
       await flushPromises();
 
       const importButton = await screen.findByRole('button', { name: /Import 1 Event/i });
@@ -778,6 +778,117 @@ END:VCALENDAR`;
       await flushPromises();
 
       expect(await screen.findByText('Authentication failed')).toBeInTheDocument();
+    });
+  });
+
+  describe('Drop zone keyboard access', () => {
+    beforeEach(() => {
+      vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(true);
+      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue('primary');
+    });
+
+    it.each(['{Enter}', ' '])('should open the file picker with key "%s"', async (key) => {
+      const user = userEvent.setup();
+      render(<App />);
+      await flushPromises();
+
+      const dropZone = await screen.findByRole('button', { name: /Drop your .ics file here/i });
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      const clickSpy = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
+
+      // Settings, Sign out, then the drop zone
+      await user.tab();
+      await user.tab();
+      await user.tab();
+      expect(dropZone).toHaveFocus();
+
+      await user.keyboard(key);
+
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Import cancellation and expired token', () => {
+    const events = ['One', 'Two', 'Three'].map((summary, i) => ({
+      summary,
+      start: { dateTime: `2024-01-1${i + 1}T10:00:00Z` },
+      end: { dateTime: `2024-01-1${i + 1}T11:00:00Z` }
+    }));
+    const okResponse = { ok: true, json: () => Promise.resolve({ id: 'id' }) } as Response;
+    const unauthorizedResponse = {
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: () => Promise.resolve({ error: { message: 'Invalid Credentials' } })
+    } as Response;
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(true);
+      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue('primary');
+      vi.spyOn(browserApi, 'clearAuth').mockResolvedValue();
+      vi.spyOn(browserApi, 'getAuthToken').mockResolvedValue('token');
+      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({ events, totalEvents: 3, fileName: 'test.ics' });
+      vi.spyOn(googleCalendar, 'detectDuplicates').mockResolvedValue({ duplicates: [], total: 0 });
+      vi.mocked(global.fetch).mockReset();
+    });
+
+    const startImport = async () => {
+      const user = userEvent.setup();
+      render(<App />);
+      await flushPromises();
+      await user.upload(
+        document.querySelector('input[type="file"]') as HTMLInputElement,
+        createMockFile(mockIcsContent)
+      );
+      await user.click(await screen.findByRole('button', { name: 'Import 3 Events' }));
+      return user;
+    };
+
+    const postedSummaries = () => vi.mocked(global.fetch).mock.calls.map(
+      ([, init]) => JSON.parse(init?.body as string).summary
+    );
+
+    it('should stop after the current event when cancelled', async () => {
+      let finishSecond: (response: Response) => void = () => {};
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce(okResponse)
+        .mockImplementationOnce(() => new Promise(resolve => { finishSecond = resolve; }));
+
+      const user = await startImport();
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+      await user.click(await screen.findByRole('button', { name: 'Cancel Import' }));
+      finishSecond(okResponse);
+
+      expect(await screen.findByText('Import cancelled. Imported 2 of 3 events.')).toBeInTheDocument();
+      expect(postedSummaries()).toEqual(['One', 'Two']);
+    });
+
+    it('should sign in again and continue without importing events twice', async () => {
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce(okResponse)
+        .mockResolvedValueOnce(unauthorizedResponse)
+        .mockResolvedValue(okResponse);
+
+      await startImport();
+
+      expect(await screen.findByText('Imported 3 events successfully')).toBeInTheDocument();
+      expect(browserApi.clearAuth).toHaveBeenCalledTimes(1);
+      expect(postedSummaries()).toEqual(['One', 'Two', 'Two', 'Three']);
+    });
+
+    it('should show the sign-in screen when signing in again fails', async () => {
+      // Duplicate check, import, then the refresh
+      vi.spyOn(browserApi, 'getAuthToken')
+        .mockResolvedValueOnce('token')
+        .mockResolvedValueOnce('token')
+        .mockRejectedValueOnce(new Error('User closed the window'));
+      vi.mocked(global.fetch).mockResolvedValue(unauthorizedResponse);
+
+      await startImport();
+
+      expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
+      expect(postedSummaries()).toEqual(['One']);
     });
   });
 
@@ -808,7 +919,7 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      const logoutButton = await screen.findByTitle('Logout');
+      const logoutButton = await screen.findByTitle('Sign out');
 
       await act(async () => {
         await user.click(logoutButton);
@@ -832,7 +943,7 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      const logoutButton = await screen.findByTitle('Logout');
+      const logoutButton = await screen.findByTitle('Sign out');
 
       await act(async () => {
         await user.click(logoutButton);

@@ -25,27 +25,27 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gray-50">
+    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-sc-off-white">
         <div className="text-center max-w-md">
           {/* Icon */}
           <div className="mb-6">
-            <Calendar className="w-16 h-16 mx-auto text-sc-blue" />
+            <Calendar className="w-16 h-16 mx-auto text-sc-blue-dark" />
           </div>
 
           {/* Title */}
-          <h2 className="text-2xl font-semibold text-gray-800 mb-3">
+          <h2 className="text-2xl font-semibold text-sc-text-primary mb-3">
             Sign in with Google
           </h2>
 
           {/* Description */}
-          <p className="text-gray-600 mb-8">
+          <p className="text-sc-text-secondary mb-8">
             Connect your Google Calendar to import events
           </p>
 
           {/* Error Message */}
           {error && (
-            <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-sm text-red-700">{error}</p>
+            <div className="mb-6 p-3 bg-sc-error/8 border border-sc-error/30 rounded-md">
+              <p className="text-sm text-sc-error-text">{error}</p>
             </div>
           )}
 
@@ -57,8 +57,8 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
               w-full py-3 px-6 rounded-sm font-medium text-white
               transition-colors duration-200 flex items-center justify-center gap-2
               ${isLoggingIn
-                ? 'bg-gray-400 cursor-not-allowed'
-                : 'bg-sc-blue hover:bg-sc-blue/90 active:bg-sc-blue/80'
+                ? 'bg-sc-text-tertiary cursor-not-allowed'
+                : 'bg-sc-blue-dark hover:bg-sc-blue-darker'
               }
             `}
           >
@@ -73,8 +73,8 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
           </button>
 
           {/* Privacy Note */}
-          <p className="text-xs text-gray-500 mt-6">
-            Calendar access only. Your data stays private and is never stored.
+          <p className="text-xs text-sc-text-secondary mt-6">
+            Calendar access only. Events go directly to your Google Calendar.
           </p>
         </div>
     </div>

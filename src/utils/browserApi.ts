@@ -88,6 +88,10 @@ export const setDefaultCalendar = async (calendarId: string): Promise<void> => {
   await storeData('default_calendar', calendarId);
 };
 
+export const getExtensionVersion = (): string => {
+  return browser.runtime.getManifest().version;
+};
+
 export const getDefaultCalendar = async (): Promise<string | null> => {
   return await getData<string>('default_calendar');
 };

@@ -8,6 +8,7 @@ import {
   setDefaultCalendar,
   getDefaultCalendar,
   getAuthToken,
+  getExtensionVersion,
 } from '../utils/browserApi';
 import browser from 'webextension-polyfill';
 
@@ -77,7 +78,7 @@ const Options = () => {
       setUserProfile(null);
       setCalendars([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to logout');
+      setError(err instanceof Error ? err.message : 'Failed to sign out');
     }
   };
 
@@ -91,7 +92,7 @@ const Options = () => {
   };
 
   const handleClearData = async () => {
-    if (!confirm('Are you sure you want to clear all extension data? This will log you out.')) {
+    if (!confirm('Are you sure you want to clear all extension data? This will sign you out.')) {
       return;
     }
 
@@ -108,8 +109,8 @@ const Options = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-600">Loading...</div>
+      <div className="min-h-screen bg-sc-off-white flex items-center justify-center">
+        <div className="text-sc-text-secondary">Loading...</div>
       </div>
     );
   }
@@ -117,25 +118,25 @@ const Options = () => {
   // Show login screen if not authenticated
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-sc-off-white flex items-center justify-center">
         <div className="max-w-md w-full mx-4">
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Chronicler Settings</h1>
-            <p className="text-gray-600 mb-6">
+          <div className="bg-white rounded-md shadow-sm border border-sc-border p-8 text-center">
+            <h1 className="text-2xl font-semibold text-sc-text-primary mb-4">Chronicler Settings</h1>
+            <p className="text-sc-text-secondary mb-6">
               You need to sign in with your Google account to access settings.
             </p>
 
             {/* Error Display */}
             {error && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-sm text-red-800">{error}</p>
+              <div className="mb-4 p-3 bg-sc-error/8 border border-sc-error/30 rounded-md">
+                <p className="text-sm text-sc-error-text">{error}</p>
               </div>
             )}
 
             <button
               onClick={handleLogin}
               disabled={loggingIn}
-              className="w-full px-6 py-3 bg-sc-blue text-white rounded-sm hover:bg-sc-blue/90 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+              className="w-full px-6 py-3 bg-sc-blue-dark text-white rounded-sm hover:bg-sc-blue-darker transition-colors disabled:bg-sc-text-tertiary disabled:cursor-not-allowed"
             >
               {loggingIn ? 'Signing in...' : 'Sign in with Google'}
             </button>
@@ -146,13 +147,13 @@ const Options = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen bg-sc-off-white flex flex-col">
       {/* Header Bar */}
       <div className="bg-sc-navy text-white p-4">
         <div className="max-w-3xl mx-auto flex items-center gap-2">
           <Settings className="w-6 h-6" />
           <div>
-            <h1 className="text-lg font-semibold">Chronicler Settings</h1>
+            <h1 className="text-xl font-semibold text-sc-text-dark-primary">Chronicler Settings</h1>
             <p className="text-sm text-sc-silver/80">Manage your calendar import preferences</p>
           </div>
         </div>
@@ -163,14 +164,14 @@ const Options = () => {
         <div className="max-w-3xl mx-auto px-4">
           {/* Error Display */}
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-red-800">{error}</p>
+            <div className="mb-6 p-4 bg-sc-error/8 border border-sc-error/30 rounded-md">
+              <p className="text-sc-error-text">{error}</p>
             </div>
           )}
 
         {/* Account Section */}
-        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Account</h2>
+        <section className="bg-white rounded-md shadow-sm border border-sc-border p-6 mb-6">
+          <h2 className="text-xl font-semibold text-sc-text-primary mb-4">Account</h2>
 
           {userProfile && (
             <div className="flex items-center gap-4 mb-4">
@@ -183,37 +184,37 @@ const Options = () => {
               )}
               <div>
                 {userProfile.name && (
-                  <p className="font-medium text-gray-900">{userProfile.name}</p>
+                  <p className="font-medium text-sc-text-primary">{userProfile.name}</p>
                 )}
-                <p className="text-gray-600">{userProfile.email}</p>
+                <p className="text-sc-text-secondary">{userProfile.email}</p>
               </div>
             </div>
           )}
 
           <button
             onClick={handleLogout}
-            className="px-4 py-2 bg-sc-error text-white rounded-sm hover:bg-sc-error/90 transition-colors"
+            className="px-4 py-2 border border-sc-blue-dark text-sc-blue-dark rounded-sm hover:bg-sc-blue-dark/8 transition-colors"
           >
-            Logout
+            Sign out
           </button>
         </section>
 
         {/* Calendar Preferences Section */}
-        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Calendar Preferences</h2>
+        <section className="bg-white rounded-md shadow-sm border border-sc-border p-6 mb-6">
+          <h2 className="text-xl font-semibold text-sc-text-primary mb-4">Calendar Preferences</h2>
 
           <div className="mb-4">
-            <label htmlFor="calendar-select" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="calendar-select" className="block text-sm font-medium text-sc-text-primary mb-2">
               Default Calendar
             </label>
-            <p className="text-sm text-gray-600 mb-3">
+            <p className="text-sm text-sc-text-secondary mb-3">
               Choose which calendar to import events into by default.
             </p>
             <select
               id="calendar-select"
               value={selectedCalendar}
               onChange={(e) => handleCalendarChange(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-sm focus:ring-2 focus:ring-sc-blue focus:border-transparent"
+              className="w-full px-3 py-2 border border-sc-border-input rounded-sm focus:ring-2 focus:ring-sc-blue-dark focus:border-transparent"
             >
               {calendars.map((cal) => (
                 <option key={cal.id} value={cal.id}>
@@ -225,16 +226,16 @@ const Options = () => {
         </section>
 
         {/* Data Management Section */}
-        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Data Management</h2>
+        <section className="bg-white rounded-md shadow-sm border border-sc-border p-6 mb-6">
+          <h2 className="text-xl font-semibold text-sc-text-primary mb-4">Data Management</h2>
 
           <div className="mb-4">
-            <p className="text-sm text-gray-600 mb-3">
-              Clear all stored data including authentication tokens and preferences. You will need to log in again.
+            <p className="text-sm text-sc-text-secondary mb-3">
+              Clear all stored data including authentication tokens and preferences. You will need to sign in again.
             </p>
             <button
               onClick={handleClearData}
-              className="px-4 py-2 bg-gray-600 text-white rounded-sm hover:bg-gray-700 transition-colors"
+              className="px-4 py-2 bg-sc-destructive text-white rounded-sm hover:bg-sc-error-text transition-colors"
             >
               Clear All Data
             </button>
@@ -242,12 +243,12 @@ const Options = () => {
         </section>
 
         {/* About Section */}
-        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">About</h2>
+        <section className="bg-white rounded-md shadow-sm border border-sc-border p-6">
+          <h2 className="text-xl font-semibold text-sc-text-primary mb-4">About</h2>
 
-          <div className="text-sm text-gray-600 space-y-2">
+          <div className="text-sm text-sc-text-secondary space-y-2">
             <p>
-              <span className="font-medium">Version:</span> 0.1.0-alpha.1
+              <span className="font-medium">Version:</span> {getExtensionVersion()}
             </p>
             <p>
               Chronicler is a browser extension that imports calendar files into Google Calendar via drag-and-drop.

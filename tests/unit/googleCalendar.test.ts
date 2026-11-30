@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
+  AuthError,
   importEventsToCalendar,
   createCalendarEvent,
   listCalendars,
@@ -658,8 +659,8 @@ describe('googleCalendar', () => {
 
       vi.mocked(global.fetch).mockResolvedValue({
         ok: false,
-        status: 401,
-        statusText: 'Unauthorized',
+        status: 400,
+        statusText: 'Bad Request',
         json: () => Promise.reject(new Error('Parse error'))
       } as Response);
 
@@ -679,6 +680,129 @@ describe('googleCalendar', () => {
       expect(result.failed).toBe(0);
       expect(result.errors).toHaveLength(0);
       expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('importEventsToCalendar cancellation and expired tokens', () => {
+    const events: CalendarEvent[] = ['One', 'Two', 'Three'].map(summary => ({
+      summary,
+      start: { dateTime: '2024-01-15T10:00:00Z' },
+      end: { dateTime: '2024-01-15T11:00:00Z' }
+    }));
+    const okResponse = { ok: true, json: () => Promise.resolve({ id: 'id' }) } as Response;
+    const unauthorizedResponse = {
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: () => Promise.resolve({ error: { message: 'Invalid Credentials' } })
+    } as Response;
+
+    const posted = () => vi.mocked(global.fetch).mock.calls.map(([, init]) => [
+      JSON.parse(init?.body as string).summary,
+      (init?.headers as Record<string, string>).Authorization
+    ]);
+
+    beforeEach(() => {
+      vi.mocked(global.fetch).mockReset();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    it('should stop before the next event when aborted', async () => {
+      vi.mocked(global.fetch).mockResolvedValue(okResponse);
+      const controller = new AbortController();
+
+      const result = await importEventsToCalendar(events, 'old', 'primary', (current) => {
+        if (current === 2) controller.abort();
+      }, { signal: controller.signal });
+
+      expect(result).toEqual({ success: true, imported: 2, failed: 0, cancelled: true, errors: [] });
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry only the rejected event with the new token', async () => {
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce(okResponse)
+        .mockResolvedValueOnce(unauthorizedResponse)
+        .mockResolvedValue(okResponse);
+      const refreshToken = vi.fn().mockResolvedValue('new');
+
+      const result = await importEventsToCalendar(events, 'old', 'primary', undefined, { refreshToken });
+
+      expect(result).toEqual({ success: true, imported: 3, failed: 0, errors: [] });
+      expect(refreshToken).toHaveBeenCalledTimes(1);
+      expect(posted()).toEqual([
+        ['One', 'Bearer old'],
+        ['Two', 'Bearer old'],
+        ['Two', 'Bearer new'],
+        ['Three', 'Bearer new']
+      ]);
+    });
+
+    it('should not retry if cancelled while signing in', async () => {
+      vi.mocked(global.fetch).mockResolvedValue(unauthorizedResponse);
+      const controller = new AbortController();
+      const refreshToken = vi.fn(async () => {
+        controller.abort();
+        return 'new';
+      });
+
+      const result = await importEventsToCalendar(events, 'old', 'primary', undefined, {
+        signal: controller.signal,
+        refreshToken
+      });
+
+      expect(result).toMatchObject({ imported: 0, failed: 0, cancelled: true });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should throw AuthError on a second 401', async () => {
+      vi.mocked(global.fetch).mockResolvedValue(unauthorizedResponse);
+      const refreshToken = vi.fn().mockResolvedValue('new');
+
+      await expect(
+        importEventsToCalendar(events, 'old', 'primary', undefined, { refreshToken })
+      ).rejects.toBeInstanceOf(AuthError);
+      expect(refreshToken).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should throw AuthError when the refresh fails', async () => {
+      vi.mocked(global.fetch).mockResolvedValue(unauthorizedResponse);
+      const refreshToken = vi.fn().mockRejectedValue(new Error('User closed the window'));
+
+      await expect(
+        importEventsToCalendar(events, 'old', 'primary', undefined, { refreshToken })
+      ).rejects.toBeInstanceOf(AuthError);
+    });
+
+    it('should throw AuthError on a 401 without refreshToken', async () => {
+      vi.mocked(global.fetch).mockResolvedValue(unauthorizedResponse);
+
+      await expect(importEventsToCalendar(events, 'old')).rejects.toBeInstanceOf(AuthError);
+    });
+
+    it('should not count an event as failed when onProgress throws', async () => {
+      vi.mocked(global.fetch).mockResolvedValue(okResponse);
+
+      await expect(importEventsToCalendar(events, 'old', 'primary', () => {
+        throw new Error('Progress error');
+      })).rejects.toThrow('Progress error');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should report progress for failed events', async () => {
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        json: () => Promise.resolve(null)
+      } as Response);
+      const onProgress = vi.fn();
+
+      const result = await importEventsToCalendar(events, 'old', 'primary', onProgress);
+
+      expect(result.failed).toBe(3);
+      expect(onProgress).toHaveBeenLastCalledWith(3, 3);
     });
   });
 

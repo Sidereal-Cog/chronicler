@@ -12,7 +12,7 @@ To prepare a release, run `/cog:prepare-release <version>` from the [Sidereal Co
 - **Name**: Chronicler
 - **AMO slug**: `chronicler`
 - **AMO categories**: Productivity, Tools
-- **License**: MIT License
+- **License**: MIT License. Note that brand assets are excluded (see `NOTICE`).
 
 ## Permission Justifications
 
@@ -21,7 +21,13 @@ To prepare a release, run `/cog:prepare-release <version>` from the [Sidereal Co
 
 ## Data and Privacy
 
-Calendar data is accessed through Google OAuth.
+- **Stored locally**: the Google access token and the default calendar, in `browser.storage.local`
+- **Sent to Google**: imported events, including any attendee and organizer names and emails, and the access token with each request. Events are only sent when the user starts an import.
+- **Read from Google**: the user's name, email, and picture (shown on the options page), the calendar list, and existing events (to find duplicates)
+- **Not sent anywhere else**
+- **Firefox declaration**: `personallyIdentifyingInfo` (names and emails in events) and `authenticationInfo` (the access token). Both are required, because imports don't work without them.
+- **Firefox 140 minimum**: Firefox handles data consent itself from 140. Supporting older versions would need a consent screen.
+- **Privacy policy**: AMO needs one, since data is collected
 
 ## Reviewer Notes
 

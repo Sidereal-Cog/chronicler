@@ -10,7 +10,8 @@ import {
   getUserProfile,
   getCalendars,
   setDefaultCalendar,
-  getDefaultCalendar
+  getDefaultCalendar,
+  getExtensionVersion
 } from '../../src/utils/browserApi';
 import { clearMockStorage } from '../setup';
 
@@ -18,6 +19,12 @@ describe('browserApi', () => {
   beforeEach(() => {
     clearMockStorage();
     vi.clearAllMocks();
+  });
+
+  describe('getExtensionVersion', () => {
+    it('should return the version from the manifest', () => {
+      expect(getExtensionVersion()).toBe('9.8.7');
+    });
   });
 
   describe('checkAuthStatus', () => {

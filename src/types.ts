@@ -38,6 +38,7 @@ export interface ImportResult {
   success: boolean;
   imported: number;
   failed: number;
+  cancelled?: boolean;
   errors?: string[];
 }
 

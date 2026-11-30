@@ -66,7 +66,8 @@ vi.mock('webextension-polyfill', () => ({
       onInstalled: {
         addListener: vi.fn()
       },
-      openOptionsPage: vi.fn().mockResolvedValue(undefined)
+      openOptionsPage: vi.fn().mockResolvedValue(undefined),
+      getManifest: vi.fn(() => ({ version: '9.8.7' }))
     },
     action: {
       onClicked: {

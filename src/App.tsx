@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, CheckCircle, XCircle, AlertCircle, Loader, Settings, LogOut } from 'lucide-react';
 import { parseICSFile } from './utils/icsParser';
-import { importEventsToCalendar, detectDuplicates } from './utils/googleCalendar';
+import { importEventsToCalendar, detectDuplicates, AuthError } from './utils/googleCalendar';
 import { getAuthToken, checkAuthStatus, getDefaultCalendar, clearAuth } from './utils/browserApi';
 import { LoginScreen } from './components/LoginScreen';
 import type { ImportStatus, ParsedICS, ImportResult, AuthState } from './types';
@@ -16,8 +16,8 @@ export const App = () => {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [defaultCalendar, setDefaultCalendar] = useState<string>('primary');
   const [duplicateWarning, setDuplicateWarning] = useState<{ count: number; indices: number[] } | null>(null);
-  const [cancelImport, setCancelImport] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importAbortRef = useRef<AbortController | null>(null);
 
   // Check auth status and load default calendar on component mount
   useEffect(() => {
@@ -167,12 +167,12 @@ export const App = () => {
     }
   };
 
-  const handleImport = async (skipDuplicates: boolean = false, retryCount: number = 0): Promise<void> => {
+  const handleImport = async (skipDuplicates: boolean = false): Promise<void> => {
     if (!parsedData) return;
 
     try {
-      // Reset cancellation flag
-      setCancelImport(false);
+      const abortController = new AbortController();
+      importAbortRef.current = abortController;
 
       // Get auth token
       setStatus({
@@ -207,11 +207,6 @@ export const App = () => {
         token,
         defaultCalendar,
         (current, total) => {
-          // Check cancellation flag
-          if (cancelImport) {
-            throw new Error('Import cancelled by user');
-          }
-
           // Calculate time estimate
           const elapsed = Date.now() - startTime;
           const avgTimePerEvent = elapsed / current;
@@ -229,12 +224,28 @@ export const App = () => {
             currentEvent: currentEventName,
             estimatedTimeRemaining: estimatedSeconds
           });
+        },
+        {
+          signal: abortController.signal,
+          refreshToken: async () => {
+            setStatus({
+              status: 'authenticating',
+              message: 'Session expired. Re-authenticating...'
+            });
+            await clearAuth();
+            return getAuthToken();
+          }
         }
       );
 
       setImportResult(result);
 
-      if (result.success) {
+      if (result.cancelled) {
+        setStatus({
+          status: 'error',
+          message: `Import cancelled. Imported ${result.imported} of ${eventsToImport.length} events.`
+        });
+      } else if (result.success) {
         setStatus({
           status: 'complete',
           message: `Imported ${result.imported} event${result.imported !== 1 ? 's' : ''} successfully`
@@ -248,70 +259,45 @@ export const App = () => {
     } catch (error) {
       console.error('Import error:', error);
 
-      // Check if it's an authentication error and we haven't retried yet
-      const errorMessage = error instanceof Error ? error.message : '';
-      const isAuthError = errorMessage.includes('401') ||
-                         errorMessage.includes('Unauthorized') ||
-                         errorMessage.includes('Invalid Credentials') ||
-                         errorMessage.includes('authentication');
-
-      if (isAuthError && retryCount === 0) {
-        // Token expired - try to re-authenticate once
-        setStatus({
-          status: 'authenticating',
-          message: 'Session expired. Re-authenticating...'
-        });
-
+      if (error instanceof AuthError) {
         try {
-          // Clear old token and get new one
           await clearAuth();
-          await new Promise(resolve => setTimeout(resolve, 500));
-
-          // Retry import with new token
-          return await handleImport(skipDuplicates, retryCount + 1);
-        } catch (reAuthError) {
-          console.error('Re-authentication failed:', reAuthError);
-          setStatus({
-            status: 'error',
-            message: 'Authentication failed. Please try signing in again.'
-          });
-          setAuthState('unauthenticated');
-          return;
+        } catch (clearError) {
+          console.error('Clear auth error:', clearError);
         }
-      }
-
-      // Handle other errors
-      if (cancelImport) {
         setStatus({
           status: 'error',
-          message: 'Import cancelled'
+          message: 'Authentication failed. Please try signing in again.'
         });
-      } else {
-        // User-friendly error messages
-        let friendlyMessage = 'Failed to import events';
-
-        if (errorMessage.includes('rate limit') || errorMessage.includes('429')) {
-          friendlyMessage = 'Too many requests. Please wait a moment and try again.';
-        } else if (errorMessage.includes('network') || errorMessage.includes('Failed to fetch')) {
-          friendlyMessage = 'Network error. Please check your connection and try again.';
-        } else if (errorMessage.includes('quota')) {
-          friendlyMessage = 'Calendar API quota exceeded. Please try again later.';
-        } else if (errorMessage.includes('permission')) {
-          friendlyMessage = 'Calendar access denied. Please check your permissions.';
-        } else if (errorMessage) {
-          friendlyMessage = errorMessage;
-        }
-
-        setStatus({
-          status: 'error',
-          message: friendlyMessage
-        });
+        setAuthState('unauthenticated');
+        return;
       }
+
+      // User-friendly error messages
+      const errorMessage = error instanceof Error ? error.message : '';
+      let friendlyMessage = 'Failed to import events';
+
+      if (errorMessage.includes('rate limit') || errorMessage.includes('429')) {
+        friendlyMessage = 'Too many requests. Please wait a moment and try again.';
+      } else if (errorMessage.includes('network') || errorMessage.includes('Failed to fetch')) {
+        friendlyMessage = 'Network error. Please check your connection and try again.';
+      } else if (errorMessage.includes('quota')) {
+        friendlyMessage = 'Calendar API quota exceeded. Please try again later.';
+      } else if (errorMessage.includes('permission')) {
+        friendlyMessage = 'Calendar access denied. Please check your permissions.';
+      } else if (errorMessage) {
+        friendlyMessage = errorMessage;
+      }
+
+      setStatus({
+        status: 'error',
+        message: friendlyMessage
+      });
     }
   };
 
   const handleCancelImport = (): void => {
-    setCancelImport(true);
+    importAbortRef.current?.abort();
   };
 
   const handleClickUpload = (): void => {
@@ -343,13 +329,13 @@ export const App = () => {
       case 'parsing':
       case 'authenticating':
       case 'importing':
-        return <Loader className="w-5 h-5 animate-spin text-sc-blue" />;
+        return <Loader className="w-5 h-5 animate-spin text-sc-blue-dark" />;
       case 'complete':
-        return <CheckCircle className="w-5 h-5 text-sc-success" />;
+        return <CheckCircle className="w-5 h-5 text-sc-success-text" />;
       case 'error':
-        return <XCircle className="w-5 h-5 text-sc-error" />;
+        return <XCircle className="w-5 h-5 text-sc-error-text" />;
       default:
-        return <AlertCircle className="w-5 h-5 text-gray-400" />;
+        return <AlertCircle className="w-5 h-5 text-sc-text-secondary" />;
     }
   };
 
@@ -362,8 +348,8 @@ export const App = () => {
       return (
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
-            <Loader className="w-8 h-8 animate-spin text-sc-blue mx-auto mb-3" />
-            <p className="text-sm text-gray-600">Loading...</p>
+            <Loader className="w-8 h-8 animate-spin text-sc-blue-dark mx-auto mb-3" />
+            <p className="text-sm text-sc-text-secondary">Loading...</p>
           </div>
         </div>
       );
@@ -380,48 +366,51 @@ export const App = () => {
       {/* Main Content */}
       <div className="flex-1 p-4 flex flex-col gap-4">
         {/* Drop Zone */}
-        <div
+        <button
+          type="button"
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={handleClickUpload}
+          disabled={isProcessing}
           className={`
             flex-1 flex flex-col items-center justify-center
-            border-2 border-dashed rounded-lg p-8 text-center cursor-pointer
+            border-2 border-dashed rounded-md p-8 text-center cursor-pointer
             transition-colors duration-200
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sc-blue-dark
             ${isDragging
-              ? 'border-sc-blue bg-sc-blue/10'
-              : 'border-gray-300 bg-white hover:border-sc-blue hover:bg-sc-blue/5'
+              ? 'border-sc-blue-dark bg-sc-blue-dark/10'
+              : 'border-sc-border-input bg-white hover:border-sc-blue-dark hover:bg-sc-blue-dark/5'
             }
             ${isProcessing ? 'pointer-events-none opacity-50' : ''}
           `}
         >
-          <Upload className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-          <p className="text-sm font-medium text-gray-700 mb-1">
+          <Upload className="w-12 h-12 mx-auto mb-3 text-sc-text-tertiary" />
+          <span className="block text-sm font-medium text-sc-text-primary mb-1">
             Drop your .ics file here
-          </p>
-          <p className="text-xs text-gray-500">
+          </span>
+          <span className="block text-xs text-sc-text-secondary">
             or click to browse
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".ics,.ical"
-            onChange={handleFileSelect}
-            className="hidden"
-          />
-        </div>
+          </span>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".ics,.ical"
+          onChange={handleFileSelect}
+          className="hidden"
+        />
 
         {/* Status Message */}
         {status.message && (
-          <div className="flex items-start gap-3 p-3 rounded-lg bg-white border border-gray-200">
+          <div className="flex items-start gap-3 p-3 rounded-md bg-white border border-sc-border">
             {getStatusIcon()}
             <div className="flex-1 min-w-0">
-              <p className="text-sm text-gray-700">{status.message}</p>
+              <p className="text-sm text-sc-text-primary">{status.message}</p>
 
               {/* Current event being processed */}
               {status.currentEvent && status.status === 'importing' && (
-                <p className="text-xs text-gray-500 mt-1 truncate" title={status.currentEvent}>
+                <p className="text-xs text-sc-text-secondary mt-1 truncate" title={status.currentEvent}>
                   {status.currentEvent}
                 </p>
               )}
@@ -429,15 +418,15 @@ export const App = () => {
               {/* Progress bar with time estimate */}
               {status.progress !== undefined && status.total !== undefined && (
                 <div className="mt-2">
-                  <div className="flex justify-between text-xs text-gray-600 mb-1">
+                  <div className="flex justify-between text-xs text-sc-text-secondary mb-1">
                     <span>{Math.round((status.progress / status.total) * 100)}%</span>
                     {status.estimatedTimeRemaining !== undefined && status.estimatedTimeRemaining > 0 && (
                       <span>~{status.estimatedTimeRemaining}s remaining</span>
                     )}
                   </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div className="w-full bg-sc-border rounded-full h-2">
                     <div
-                      className="bg-sc-blue h-2 rounded-full transition-all duration-300"
+                      className="bg-sc-blue-dark h-2 rounded-full transition-all duration-300"
                       style={{ width: `${(status.progress / status.total) * 100}%` }}
                     />
                   </div>
@@ -449,17 +438,17 @@ export const App = () => {
 
         {/* Import Results Summary */}
         {importResult && status.status === 'complete' && (
-          <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+          <div className="p-4 rounded-md bg-sc-success/8 border border-sc-success/30">
             <div className="flex items-start gap-3 mb-2">
-              <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <CheckCircle className="w-5 h-5 text-sc-success-text flex-shrink-0" />
               <div className="flex-1">
-                <p className="text-sm font-medium text-green-800">
+                <p className="text-sm font-medium text-sc-success-text">
                   Import Complete
                 </p>
-                <div className="text-xs text-green-700 mt-1 space-y-0.5">
-                  <p>✓ {importResult.imported} event{importResult.imported !== 1 ? 's' : ''} imported successfully</p>
+                <div className="text-xs text-sc-success-text mt-1 space-y-1">
+                  <p>{importResult.imported} event{importResult.imported !== 1 ? 's' : ''} imported successfully</p>
                   {importResult.failed > 0 && (
-                    <p>⚠ {importResult.failed} event{importResult.failed !== 1 ? 's' : ''} failed</p>
+                    <p>{importResult.failed} event{importResult.failed !== 1 ? 's' : ''} failed</p>
                   )}
                 </div>
               </div>
@@ -469,9 +458,9 @@ export const App = () => {
 
         {/* Import Errors */}
         {importResult && importResult.errors && importResult.errors.length > 0 && (
-          <div className="p-3 rounded-lg bg-red-50 border border-red-200 max-h-32 overflow-y-auto">
-            <p className="text-sm font-medium text-red-800 mb-2">Failed Events:</p>
-            <ul className="text-xs text-red-700 space-y-1">
+          <div className="p-3 rounded-md bg-sc-error/8 border border-sc-error/30 max-h-32 overflow-y-auto">
+            <p className="text-sm font-medium text-sc-error-text mb-2">Failed Events:</p>
+            <ul className="text-xs text-sc-error-text space-y-1">
               {importResult.errors.map((error, i) => (
                 <li key={i} className="truncate" title={error}>• {error}</li>
               ))}
@@ -481,14 +470,14 @@ export const App = () => {
 
         {/* Duplicate Warning Dialog */}
         {duplicateWarning && (
-          <div className="p-4 rounded-lg bg-yellow-50 border border-yellow-200">
+          <div className="p-4 rounded-md bg-sc-warning/8 border border-sc-warning/30">
             <div className="flex items-start gap-3 mb-3">
-              <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <AlertCircle className="w-5 h-5 text-sc-warning-text flex-shrink-0" />
               <div className="flex-1">
-                <p className="text-sm font-medium text-yellow-800 mb-1">
+                <p className="text-sm font-medium text-sc-warning-text mb-1">
                   Duplicate Events Detected
                 </p>
-                <p className="text-xs text-yellow-700">
+                <p className="text-xs text-sc-warning-text">
                   {duplicateWarning.count} event{duplicateWarning.count !== 1 ? 's' : ''} may already exist in your calendar.
                 </p>
               </div>
@@ -496,19 +485,19 @@ export const App = () => {
             <div className="flex gap-2">
               <button
                 onClick={() => handleImport(true)}
-                className="flex-1 py-2 px-3 rounded-sm text-sm font-medium text-white bg-sc-blue hover:bg-sc-blue/90 transition-colors"
+                className="flex-1 py-2 px-3 rounded-sm text-sm font-medium text-white bg-sc-blue-dark hover:bg-sc-blue-darker transition-colors"
               >
                 Skip Duplicates
               </button>
               <button
                 onClick={() => handleImport(false)}
-                className="flex-1 py-2 px-3 rounded-sm text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 transition-colors"
+                className="flex-1 py-2 px-3 rounded-sm text-sm font-medium text-sc-blue-dark border border-sc-blue-dark hover:bg-sc-blue-dark/8 hover:text-sc-blue-darker transition-colors"
               >
                 Import All
               </button>
               <button
                 onClick={() => setDuplicateWarning(null)}
-                className="py-2 px-3 rounded-sm text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
+                className="py-2 px-3 rounded-sm text-sm font-medium text-sc-blue-dark hover:bg-sc-blue-dark/8 hover:text-sc-blue-darker transition-colors"
               >
                 Cancel
               </button>
@@ -522,7 +511,7 @@ export const App = () => {
             {status.status === 'importing' ? (
               <button
                 onClick={handleCancelImport}
-                className="w-full py-3 px-4 rounded-sm font-medium text-white bg-red-600 hover:bg-red-700 active:bg-red-800 transition-colors duration-200"
+                className="w-full py-3 px-4 rounded-sm font-medium text-white bg-sc-destructive hover:bg-sc-error-text transition-colors duration-200"
               >
                 Cancel Import
               </button>
@@ -534,8 +523,8 @@ export const App = () => {
                   w-full py-3 px-4 rounded-sm font-medium text-white
                   transition-colors duration-200
                   ${isProcessing
-                    ? 'bg-gray-400 cursor-not-allowed'
-                    : 'bg-sc-blue hover:bg-sc-blue/90 active:bg-sc-blue/80'
+                    ? 'bg-sc-text-tertiary cursor-not-allowed'
+                    : 'bg-sc-blue-dark hover:bg-sc-blue-darker'
                   }
                 `}
               >
@@ -547,8 +536,8 @@ export const App = () => {
       </div>
 
       {/* Footer */}
-      <div className="p-3 bg-gray-100 border-t border-gray-200">
-        <p className="text-xs text-gray-600 text-center">
+      <div className="p-3 bg-sc-off-white border-t border-sc-border">
+        <p className="text-xs text-sc-text-secondary text-center">
           Drag & drop or select an .ics calendar file to import
         </p>
       </div>
@@ -557,21 +546,21 @@ export const App = () => {
   };
 
   return (
-    <div className="w-full h-screen bg-gray-50 flex flex-col">
+    <div className="w-full h-screen bg-sc-off-white flex flex-col">
       {/* Header - Always visible */}
       <div className="bg-sc-navy text-white p-4">
         <div className="flex items-center justify-between">
           <div className="flex gap-2">
-            <ChroniclerLogo style={{ width: 'auto', height: '33px', marginTop: '7px' }} />
+            <ChroniclerLogo className="h-8 w-auto mt-2" />
             <div>
-              <h1 className="text-lg font-semibold">Chronicler</h1>
+              <h1 className="text-xl font-semibold text-sc-text-dark-primary">Chronicler</h1>
               <p className="text-sm text-sc-silver/80">Import calendar files to Google Calendar</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={handleOpenOptions}
-              className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
+              className="p-2 rounded-sm hover:bg-white/10 transition-colors"
               title="Settings"
             >
               <Settings className="w-5 h-5" />
@@ -579,8 +568,8 @@ export const App = () => {
             {authState === 'authenticated' && (
               <button
                 onClick={handleLogout}
-                className="p-2 rounded hover:bg-sc-navy/80 transition-colors"
-                title="Logout"
+                className="p-2 rounded-sm hover:bg-white/10 transition-colors"
+                title="Sign out"
               >
                 <LogOut className="w-5 h-5" />
               </button>

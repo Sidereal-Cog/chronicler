@@ -77,6 +77,12 @@ export default defineConfig(({ mode }) => {
           } catch (err) {
             console.error('Failed to copy files:', err);
           }
+
+          // Outside the try so that a missing license file fails the build
+          copyFileSync('LICENSE', `${outDir}/LICENSE`);
+          copyFileSync('NOTICE', `${outDir}/NOTICE`);
+          mkdirSync(`${outDir}/licenses`, { recursive: true });
+          copyFileSync('node_modules/@fontsource-variable/inter/LICENSE', `${outDir}/licenses/Inter-OFL.txt`);
         }
       }
     ],

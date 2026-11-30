@@ -29,7 +29,7 @@ describe('LoginScreen', () => {
     render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} />);
     await flushPromises();
 
-    expect(screen.getByText(/Calendar access only. Your data stays private and is never stored./i)).toBeInTheDocument();
+    expect(screen.getByText(/Calendar access only. Events go directly to your Google Calendar./i)).toBeInTheDocument();
   });
 
   it('should handle successful login', async () => {

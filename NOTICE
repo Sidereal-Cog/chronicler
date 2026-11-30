@@ -1,0 +1,10 @@
+Chronicler
+Copyright (c) 2025 Sidereal Cog
+
+The Chronicler source code is licensed under the MIT License. See LICENSE.
+
+Brand assets are not covered by the MIT License. These are the Sidereal Cog and
+Chronicler names, logos, and icons, including these files in public/assets/:
+chronicler-icon-16.png, chronicler-icon-32.png, chronicler-icon-48.png,
+chronicler-icon-128.png, chronicler-icon-256.png, and chronicler-logo-mono.svg.
+All rights reserved. Replace them if you distribute a modified version.
