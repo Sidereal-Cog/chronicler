@@ -35,7 +35,7 @@ A browser extension that imports calendar files into Google Calendar via drag-an
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project or select an existing one
 3. Enable the Google Calendar API
-4. Configure OAuth consent screen (see detailed steps in FAQ below)
+4. Configure OAuth consent screen
 5. Create **two** OAuth 2.0 Client IDs:
 
    **Development Client ID:**
@@ -99,12 +99,7 @@ A browser extension that imports calendar files into Google Calendar via drag-an
    - Google OAuth requires Client IDs to be restricted to specific extension IDs
    - You need one Client ID for your dev extension ID, another for production
 
-4. Generate icons:
-   ```bash
-   node generate-icons.mjs
-   ```
-
-5. Build the extension:
+4. Build the extension:
    ```bash
    # For Chrome/Brave
    npm run build:chrome
@@ -156,15 +151,23 @@ chronicler/
 │   ├── background.ts            # Service worker/background script
 │   ├── types.ts                 # TypeScript interfaces
 │   ├── main.tsx                 # React entry point
-│   ├── index.css                # Tailwind imports
+│   ├── index.css                # Tailwind import and theme tokens
+│   ├── components/
+│   │   └── LoginScreen.tsx      # Sign-in screen
+│   ├── pages/
+│   │   ├── Options.tsx          # Options page
+│   │   └── options-main.tsx     # Options entry point
 │   └── utils/
 │       ├── browserApi.ts        # Browser API wrappers
 │       ├── icsParser.ts         # ICS file parser
 │       └── googleCalendar.ts    # Google Calendar API
+├── tests/                       # Unit and component tests
 ├── public/
-│   ├── icon-16.png
-│   ├── icon-48.png
-│   └── icon-128.png
+│   └── assets/                  # Icons and logo
+├── scripts/
+│   └── zip-release.js           # Release packaging
+├── index.html                   # Main UI page
+├── options.html                 # Options page
 ├── manifest-chrome.json         # Chrome manifest
 ├── manifest-firefox.json        # Firefox manifest
 ├── vite.config.ts               # Vite configuration
@@ -212,11 +215,11 @@ npm run test:coverage
 - 100% coverage for utility functions
 - 60%+ coverage for UI components
 
-See [TESTING.md](./TESTING.md) for detailed testing guide and best practices.
+See [TESTING.md](.claude/TESTING.md) for test setup and patterns.
 
 ## Architecture
 
-The extension follows the conventions outlined in `ai_instructions/CHROME_EXTENSION_GUIDE.md`:
+The extension follows the conventions in [CLAUDE.md](.claude/CLAUDE.md):
 
 - **TypeScript Strict Mode**: Full type safety
 - **Functional React**: Hooks only, no class components
@@ -279,7 +282,7 @@ The `.env` approach is optional for managing multiple environments, not required
 
 - Ensure your OAuth Client ID is correct in the manifest
 - Add the extension ID to your Google Cloud OAuth consent screen
-- Clear cached tokens: Right-click extension → Inspect → Console → Call `clearAuth()`
+- Clear the stored token: Open the options page and select Logout
 
 ### Build Errors
 
@@ -289,13 +292,13 @@ The `.env` approach is optional for managing multiple environments, not required
 
 ### Extension Not Loading
 
-- Check that all icons are generated in the `public/` directory
+- Check that the icons exist in `public/assets/`
 - Verify the manifest file exists in the dist directory
 - Check browser console for errors (F12)
 
 ## Contributing
 
-Follow the coding standards in `ai_instructions/CHROME_EXTENSION_GUIDE.md` and `ai_instructions/QUICK_REFERENCE.md`.
+Follow the coding standards in [CLAUDE.md](.claude/CLAUDE.md).
 
 ## License
 

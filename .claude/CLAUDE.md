@@ -1,192 +1,87 @@
-# Claude Instructions for Chronicler Project
+# Claude Instructions for Chronicler
 
-## Project Overview
+Chronicler is a Manifest V3 browser extension (Chrome, Brave, Firefox) that imports .ics calendar files into Google Calendar via drag-and-drop. It uses React 19, TypeScript, Tailwind CSS 4, Vite, ical.js, and webextension-polyfill.
 
-Chronicler is a browser extension (Chrome, Brave, Firefox) that imports .ics calendar files into Google Calendar via drag-and-drop.
+## Other Docs
 
-## Code Style & Conventions
+- `FEATURES.md` - Known bugs and future work
+- `RELEASE.md` - Release facts specific to Chronicler
+- `TESTING.md` - Test setup and patterns
 
-This project follows strict conventions outlined in:
-- [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) - Complete development guide
-- [.claude/guides/quick-reference.md](.claude/guides/quick-reference.md) - Quick patterns and troubleshooting
+## Skills
 
-For detailed information, see the comprehensive guides in [.claude/guides/](.claude/guides/)
+Use the `cog` plugin skills for shared guidance:
 
-### Key Requirements
+- `cog:sc-brand-guidelines` - Colors, typography, copy, logos, and licensing
+- `cog:browser-extension-cross-browser-compatibility` - Chrome and Firefox differences
+- `cog:browser-extension-message-passing` - Messages between extension contexts
+- `cog:typescript-browser-api-type-assertions` - APIs missing from the polyfill types
+- `cog:react-hooks-cleanup-pattern` - `useEffect` cleanup
+- `cog:browser-extension-release` - Releases, which only run from `/cog:prepare-release`
 
-**Always follow these rules:**
+## Behavior
 
-1. **TypeScript Strict Mode**
-   - No `any` types
-   - Explicit return types on exported functions
-   - Use `unknown` with type guards instead of `any`
+- **Never commit or push.** The user does both manually.
+- **Don't implement after a question.** Answer it, then wait. Only create or change files when explicitly asked to.
+- **Ask before architectural decisions.** If there are multiple valid approaches, present the options and trade-offs with AskUserQuestion, and wait for a choice.
+- **Use todos for work with 3 or more steps.** Keep one in progress at a time, and mark each complete as soon as it's done.
+- Read files before changing them. Prefer editing existing files, and only create new ones when necessary.
+- No emoji unless requested.
+- Prioritize simplicity over cleverness.
 
-2. **React Patterns**
-   - Functional components only (no class components)
-   - Hooks exclusively: `useState`, `useEffect`, `useCallback`, `useMemo`, `useRef`
-   - Always include cleanup functions in `useEffect`
+## Code Style
 
-3. **Browser APIs**
-   - Use `browser.*` from `webextension-polyfill`, never `chrome.*` directly
-   - Isolate browser API calls in `src/utils/browserApi.ts`
-   - Use proper type guards for messages
+1. **TypeScript** - Strict mode. No `any`: use `unknown` with type guards. Explicit return types on exported functions.
+2. **React** - Functional components and hooks only. Always include cleanup functions in `useEffect`.
+3. **Browser APIs** - Use `browser.*` from `webextension-polyfill`, never `chrome.*`. Isolate calls in `src/utils/browserApi.ts`. Use type guards for messages. Use `browser.storage.local`, never `localStorage`.
+4. **Styling** - Tailwind utilities only. No custom CSS files, except the `@theme` tokens and base styles in `src/index.css`. No inline styles except for dynamic calculations. Consistent spacing: `p-3`/`p-4` for padding, `gap-2`/`gap-3` for gaps.
 
-4. **Styling**
-   - Tailwind CSS utilities only
-   - No custom CSS files
-   - No inline styles except for dynamic calculations
-   - Consistent spacing: `p-3`/`p-4` for padding, `gap-2`/`gap-3` for gaps
-
-5. **File Operations**
-   - Always read files before editing or writing
-   - Use Edit tool for existing files
-   - Only create new files when absolutely necessary
-   - No emoji unless explicitly requested
-
-## Important Behaviors
-
-### DO NOT Auto-Implement After Questions
-
-**Critical:** When the user asks a question, answer it and wait for instructions. Do not:
-- Create files
-- Modify code
-- Commit changes
-- Push to git
-
-Unless explicitly asked to implement something.
-
-### DO Use TodoWrite for Multi-Step Tasks
-
-For complex tasks with 3+ steps:
-- Create todos at the start
-- Update status as you work (one in_progress at a time)
-- Mark completed immediately after finishing each task
-
-For simple, single-step tasks: skip the todo list.
-
-### DO Ask Before Making Architectural Decisions
-
-If there are multiple valid approaches:
-- Use AskUserQuestion tool
-- Present options with trade-offs
-- Wait for user decision
-- Then implement
-
-## Build & Development
-
-### Common Commands
+## Commands
 
 ```bash
-# Development (watch mode)
-npm run dev              # Chrome
-npm run dev:firefox      # Firefox
-
-# Production builds
+npm run dev              # Watch mode, Chrome
+npm run dev:firefox      # Watch mode, Firefox
+npm run build            # Both browsers
 npm run build:chrome     # Chrome only
 npm run build:firefox    # Firefox only
-npm run build            # Both
-
-# Utilities
-node generate-icons.mjs  # Regenerate icons
-npm run lint             # Run ESLint
+npm run lint             # ESLint
+npm test                 # Tests, watch mode
+npm run test:run         # Tests, once
+npm run package          # Build and create release zips
 ```
 
-### Testing Extension
+To load a build:
 
-**Chrome/Brave:**
-1. Go to `chrome://extensions/`
-2. Enable "Developer mode"
-3. Click "Load unpacked"
-4. Select `dist/chrome`
+- **Chrome/Brave**: `chrome://extensions/`, enable Developer mode, Load unpacked, select `dist/chrome`
+- **Firefox**: `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, select `dist/firefox/manifest.json`
 
-**Firefox:**
-1. Go to `about:debugging#/runtime/this-firefox`
-2. Click "Load Temporary Add-on"
-3. Select `dist/firefox/manifest.json`
-
-## Git Workflow
-
-1. Commit with clear, descriptive messages
-2. Push when changes are complete
-3. Use `git add -A` before committing
-
-## Git Commit Guidelines
-- Commit as the user
-- Do not include "Generated by Claude" or similar AI attribution
-- Do not add Co-Authored-By: Claude
-
-## OAuth Client ID
-
-- Client ID is safe to commit (it's public)
-- Can be added directly to manifests OR via `.env`
-- See README Security section for details
-
-## File Structure
+## Structure
 
 ```
-chronicler/
-├── src/
-│   ├── App.tsx              # Main UI (drag-drop)
-│   ├── background.ts        # Service worker (OAuth)
-│   ├── types.ts             # TypeScript interfaces
-│   └── utils/
-│       ├── browserApi.ts    # Browser API wrappers
-│       ├── icsParser.ts     # ICS file parsing
-│       └── googleCalendar.ts # Calendar API
-├── manifest-chrome.json
-├── manifest-firefox.json
-└── .claude/                 # Configuration & guides
-    ├── guides/              # Comprehensive reference docs
-    ├── commands/            # Slash commands
-    └── prompts/             # Task templates
+src/
+  App.tsx                     Main UI: drop zone, duplicate check, import
+  main.tsx                    Main UI entry point
+  background.ts               Opens the main window; OAuth and Google API messages
+  types.ts                    Shared interfaces
+  index.css                   Tailwind import, @theme tokens, base styles
+  components/LoginScreen.tsx  Sign-in screen
+  pages/Options.tsx           Options page
+  pages/options-main.tsx      Options entry point
+  utils/browserApi.ts         Browser API wrappers
+  utils/icsParser.ts          ICS parsing
+  utils/googleCalendar.ts     Calendar API, retries, duplicate detection
+tests/                        See TESTING.md
+public/assets/                Icons and logo
+manifest-chrome.json, manifest-firefox.json
 ```
 
-## Testing
+## Architecture Notes
 
-### Setup
-- `tests/unit/` - Utility and service tests
-- `tests/components/` - React component tests
-- `tests/setup.ts` - Global test config (browser API mocks only)
-- **No global Firebase mocks** - Each test file manages its own
-
-### Pattern
-```typescript
-// 1. Mock BEFORE imports
-vi.mock('../../src/firebaseConfig', () => ({
-  db: {}, auth: { currentUser: null }
-}));
-
-// 2. Import AFTER mocks
-const { myFunction } = await import('../../src/myModule');
-
-// 3. Use promise-based assertions
-const element = await screen.findByText('Expected');
-expect(element).toBeInTheDocument();
-```
-
-### Common Gotchas
-- Use `findBy` queries, not `getBy` + `waitFor`
-- Wrap React state changes in `act()`
-- Use `vi.spyOn()` for browser module properties (read-only)
-- Restore auth mocks in `afterEach` for auth integration tests
-
-## Build & Test Workflow
-
-```bash
-# Test
-npm test                     # Watch mode
-npm run test:run             # CI mode
-npm run test:coverage        # Coverage report
-npm run test:ui              # Interactive UI
-
-# Package
-npm run package              # Build + create release zips
-```
-
-
-## When in Doubt
-
-1. Check [.claude/guides/chrome-extension-guide.md](.claude/guides/chrome-extension-guide.md) first
-2. Reference [.claude/guides/quick-reference.md](.claude/guides/quick-reference.md) for patterns
-3. Ask the user before making significant changes
-4. Prioritize simplicity over cleverness
+- **Sign-in**: `browser.identity.launchWebAuthFlow` with the OAuth implicit flow, on both browsers. The access token is kept in `browser.storage.local`. There is no refresh token.
+- **OAuth client ID**: public, so it's safe to commit. Set it in the manifests or `.env`. The build replaces the manifest placeholder from `.env`. See the Security section of the root `README.md`.
+- **Limits**: 10 MB and 1,000 events per file, checked in `src/App.tsx`.
+- **Retries**: network errors and rate limits are retried with exponential backoff in `src/utils/googleCalendar.ts`.
+- **Separate manifests**: Firefox needs `browser_specific_settings` and background scripts instead of a service worker.
+- **No Google Picker API**: it doesn't support ICS files and needs a server. The extension stays client-side.
+- **No local event storage**: for privacy, and because Google Calendar already handles it.
+- **No state library**: React hooks are enough for the current scope.

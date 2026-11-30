@@ -13,7 +13,10 @@ export default defineConfig({
       reporter: ['text', 'json', 'html'],
       exclude: [
         'node_modules/',
-      'tests/',
+        'tests/',
+        'scripts/',
+        'src/main.tsx',
+        'src/pages/options-main.tsx',
         '**/*.d.ts',
         '**/*.config.*',
         '**/mockData/',

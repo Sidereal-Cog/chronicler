@@ -27,13 +27,13 @@ const simulateDrop = async (element: HTMLElement, file: File) => {
 
   await act(async () => {
     element.dispatchEvent(
-      new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dataTransfer as any })
+      new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dataTransfer as unknown as DataTransfer })
     );
   });
 
   await act(async () => {
     element.dispatchEvent(
-      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dataTransfer as any })
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dataTransfer as unknown as DataTransfer })
     );
   });
 };

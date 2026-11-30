@@ -1,1 +1,0 @@
-Can you create some test ics files to use for testing purposes? It would be nice if you could make a script to produce new ones so they don't always overlap and so that I don't have to waste tokens having you make them.

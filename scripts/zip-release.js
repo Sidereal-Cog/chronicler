@@ -1,76 +1,37 @@
 #!/usr/bin/env node
 
-import { createWriteStream, mkdirSync, readFileSync } from 'fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { pipeline } from 'stream/promises';
 import archiver from 'archiver';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-// Read version from package.json
-function getVersion() {
-  const packageJsonPath = resolve(__dirname, '../package.json');
-  const pkg = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
-  return pkg.version;
-}
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const { name, version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+const browsers = ['chrome', 'firefox'];
 
 async function createZip(browser) {
-  try {
-    const version = getVersion();
-    const outputDir = resolve(__dirname, '../releases');
-    const outputPath = resolve(outputDir, `chronicler-${browser}-${version}.zip`);
-    const distPath = resolve(__dirname, `../dist/${browser}`);
-
-    // Create releases directory if it doesn't exist
-    mkdirSync(outputDir, { recursive: true });
-
-    // Create write stream
-    const output = createWriteStream(outputPath);
-    const archive = archiver('zip', {
-      zlib: { level: 9 } // Maximum compression
-    });
-
-    // Listen for completion
-    output.on('close', () => {
-      const sizeInMB = (archive.pointer() / 1024 / 1024).toFixed(2);
-      console.log(`✓ Created: releases/chronicler-${browser}-${version}.zip`);
-      console.log(`  Size: ${sizeInMB} MB (${archive.pointer()} bytes)`);
-    });
-
-    // Listen for errors
-    archive.on('error', (err) => {
-      throw err;
-    });
-
-    archive.on('warning', (err) => {
-      if (err.code === 'ENOENT') {
-        console.warn('Warning:', err.message);
-      } else {
-        throw err;
-      }
-    });
-
-    // Pipe archive data to the file
-    archive.pipe(output);
-
-    // Add the dist directory contents
-    console.log(`Building chronicler-${browser}-${version}.zip...`);
-    archive.directory(distPath, false);
-
-    // Finalize the archive
-    await archive.finalize();
-  } catch (error) {
-    console.error(`Error creating ${browser} release package:`, error.message);
-    process.exit(1);
+  const distPath = resolve(root, 'dist', browser);
+  if (!existsSync(resolve(distPath, 'manifest.json'))) {
+    throw new Error(`dist/${browser}/manifest.json is missing, run the build first`);
   }
+
+  const zipName = `${name}-${browser}-${version}.zip`;
+  const archive = archiver('zip', { zlib: { level: 9 } });
+  archive.on('warning', (warning) => archive.destroy(warning));
+  archive.directory(distPath, false);
+
+  // pipeline resolves once the file is fully written
+  const written = pipeline(archive, createWriteStream(resolve(root, 'releases', zipName)));
+  await Promise.all([archive.finalize(), written]);
+
+  console.log(`Created: releases/${zipName} (${(archive.pointer() / 1024 / 1024).toFixed(2)} MB)`);
 }
 
-async function createAllZips() {
-  console.log('Creating release packages for all browsers...\n');
-  await createZip('chrome');
-  await createZip('firefox');
-  console.log('\n✓ All release packages created successfully!');
+try {
+  mkdirSync(resolve(root, 'releases'), { recursive: true });
+  for (const browser of browsers) await createZip(browser);
+} catch (error) {
+  console.error('Error creating release packages:', error.message);
+  process.exit(1);
 }
-
-createAllZips();

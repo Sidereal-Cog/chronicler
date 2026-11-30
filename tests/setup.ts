@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 // Mock storage for tests
-const mockStorage: Record<string, any> = {};
+const mockStorage: Record<string, unknown> = {};
 
 // Mock webextension-polyfill
 vi.mock('webextension-polyfill', () => ({
@@ -16,7 +16,7 @@ vi.mock('webextension-polyfill', () => ({
           if (typeof keys === 'string') {
             return Promise.resolve({ [keys]: mockStorage[keys] });
           }
-          const result: Record<string, any> = {};
+          const result: Record<string, unknown> = {};
           keys.forEach(key => {
             if (key in mockStorage) {
               result[key] = mockStorage[key];
@@ -24,7 +24,7 @@ vi.mock('webextension-polyfill', () => ({
           });
           return Promise.resolve(result);
         }),
-        set: vi.fn((items: Record<string, any>) => {
+        set: vi.fn((items: Record<string, unknown>) => {
           Object.assign(mockStorage, items);
           return Promise.resolve();
         }),
@@ -99,7 +99,7 @@ global.chrome = {
         if (typeof keys === 'string') {
           return Promise.resolve({ [keys]: mockStorage[keys] });
         }
-        const result: Record<string, any> = {};
+        const result: Record<string, unknown> = {};
         keys.forEach(key => {
           if (key in mockStorage) {
             result[key] = mockStorage[key];
@@ -107,7 +107,7 @@ global.chrome = {
         });
         return Promise.resolve(result);
       }),
-      set: vi.fn((items: Record<string, any>) => {
+      set: vi.fn((items: Record<string, unknown>) => {
         Object.assign(mockStorage, items);
         return Promise.resolve();
       }),
@@ -123,7 +123,7 @@ global.chrome = {
     }
   },
   tabs: {
-    query: vi.fn(((queryInfo: any, callback?: any) => {
+    query: vi.fn((_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
       const tabs = [{
         id: 1,
         url: 'https://example.com/test',
@@ -134,7 +134,7 @@ global.chrome = {
         return undefined;
       }
       return Promise.resolve(tabs);
-    }) as any),
+    }),
     get: vi.fn((tabId: number) => Promise.resolve({
       id: tabId,
       url: 'https://example.com/test',
@@ -156,7 +156,7 @@ global.chrome = {
     getRedirectURL: vi.fn(() => 'https://extension-id.chromiumapp.org/'),
     removeCachedAuthToken: vi.fn(() => Promise.resolve())
   }
-} as any;
+} as unknown as typeof chrome;
 
 // Mock global fetch for Google API calls
 global.fetch = vi.fn((url: string | URL | Request) => {
@@ -201,7 +201,7 @@ global.fetch = vi.fn((url: string | URL | Request) => {
     ok: true,
     json: () => Promise.resolve({})
   } as Response);
-}) as any;
+}) as unknown as typeof fetch;
 
 // Helper to clear mock storage between tests
 export const clearMockStorage = () => {
@@ -209,7 +209,7 @@ export const clearMockStorage = () => {
 };
 
 // Helper to set mock storage data
-export const setMockStorage = (data: Record<string, any>) => {
+export const setMockStorage = (data: Record<string, unknown>) => {
   Object.assign(mockStorage, data);
 };
 
