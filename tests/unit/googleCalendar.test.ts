@@ -5,8 +5,7 @@ import {
   createCalendarEvent,
   listCalendars,
   testCalendarAccess,
-  detectDuplicates,
-  listCalendarEvents
+  detectDuplicates
 } from '../../src/utils/googleCalendar';
 import type { CalendarEvent } from '../../src/types';
 
@@ -17,6 +16,10 @@ describe('googleCalendar', () => {
   });
 
   describe('createCalendarEvent', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('should create event successfully', async () => {
       const mockEvent: CalendarEvent = {
         summary: 'Test Event',
@@ -86,6 +89,8 @@ describe('googleCalendar', () => {
     });
 
     it('should throw error with status text when no error message in response', async () => {
+      // A 500 is retried with backoff, so skip the waits instead of sleeping 7s
+      vi.useFakeTimers();
       const mockEvent: CalendarEvent = {
         summary: 'Test Event',
         start: { dateTime: '2024-01-15T10:00:00Z' },
@@ -99,10 +104,15 @@ describe('googleCalendar', () => {
         json: () => Promise.reject(new Error('Parse error'))
       } as Response);
 
-      await expect(
+      // Attach the assertion before advancing, so the rejection is never unhandled
+      const assertion = expect(
         createCalendarEvent(mockEvent, 'test_token', 'primary')
       ).rejects.toThrow('HTTP 500: Internal Server Error');
-    }, 10000);
+
+      // Three retries: 1s + 2s + 4s
+      await vi.advanceTimersByTimeAsync(7000);
+      await assertion;
+    });
   });
 
   describe('createCalendarEvent with retry logic', () => {

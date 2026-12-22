@@ -77,9 +77,7 @@ describe('Options', () => {
 
       const loginButton = await screen.findByRole('button', { name: /Sign in with Google/i });
 
-      await act(async () => {
-        await user.click(loginButton);
-      });
+      await user.click(loginButton);
       await flushPromises();
 
       // Should load data after login
@@ -109,9 +107,7 @@ describe('Options', () => {
 
       const loginButton = await screen.findByRole('button', { name: /Sign in with Google/i });
 
-      await act(async () => {
-        await user.click(loginButton);
-      });
+      await user.click(loginButton);
       await flushPromises();
 
       expect(await screen.findByText('Login failed')).toBeInTheDocument();
@@ -138,9 +134,7 @@ describe('Options', () => {
 
       const loginButton = await screen.findByRole('button', { name: /Sign in with Google/i });
 
-      await act(async () => {
-        await user.click(loginButton);
-      });
+      await user.click(loginButton);
 
       expect(await screen.findByText(/Signing in.../i)).toBeInTheDocument();
       expect(loginButton).toBeDisabled();
@@ -213,9 +207,7 @@ describe('Options', () => {
 
       const calendarSelect = await screen.findByLabelText(/Default Calendar/i);
 
-      await act(async () => {
-        await user.selectOptions(calendarSelect, 'work@example.com');
-      });
+      await user.selectOptions(calendarSelect, 'work@example.com');
 
       expect(setDefaultCalendarSpy).toHaveBeenCalledWith('work@example.com');
     });
@@ -229,9 +221,7 @@ describe('Options', () => {
 
       const logoutButton = await screen.findByRole('button', { name: 'Sign out' });
 
-      await act(async () => {
-        await user.click(logoutButton);
-      });
+      await user.click(logoutButton);
       await flushPromises();
 
       expect(browserApi.clearAuth).toHaveBeenCalled();
@@ -247,9 +237,7 @@ describe('Options', () => {
 
       const clearButton = await screen.findByRole('button', { name: /Clear All Data/i });
 
-      await act(async () => {
-        await user.click(clearButton);
-      });
+      await user.click(clearButton);
 
       expect(window.confirm).toHaveBeenCalledWith(
         expect.stringContaining('Are you sure')
@@ -270,9 +258,7 @@ describe('Options', () => {
 
       const clearButton = await screen.findByRole('button', { name: /Clear All Data/i });
 
-      await act(async () => {
-        await user.click(clearButton);
-      });
+      await user.click(clearButton);
 
       expect(window.confirm).toHaveBeenCalled();
       expect(browser.storage.local.clear).not.toHaveBeenCalled();
@@ -307,9 +293,7 @@ describe('Options', () => {
 
       const calendarSelect = await screen.findByLabelText(/Default Calendar/i);
 
-      await act(async () => {
-        await user.selectOptions(calendarSelect, 'work@example.com');
-      });
+      await user.selectOptions(calendarSelect, 'work@example.com');
       await flushPromises();
 
       expect(await screen.findByText('Failed to save')).toBeInTheDocument();
@@ -326,9 +310,7 @@ describe('Options', () => {
 
       const logoutButton = await screen.findByRole('button', { name: 'Sign out' });
 
-      await act(async () => {
-        await user.click(logoutButton);
-      });
+      await user.click(logoutButton);
       await flushPromises();
 
       expect(await screen.findByText('Logout failed')).toBeInTheDocument();
@@ -345,9 +327,7 @@ describe('Options', () => {
 
       const clearButton = await screen.findByRole('button', { name: /Clear All Data/i });
 
-      await act(async () => {
-        await user.click(clearButton);
-      });
+      await user.click(clearButton);
       await flushPromises();
 
       expect(await screen.findByText('Clear failed')).toBeInTheDocument();

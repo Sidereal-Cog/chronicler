@@ -15,6 +15,10 @@ export default defineConfig({
         'node_modules/',
         'tests/',
         'scripts/',
+        // Old HTML reports in the project root would otherwise count as source
+        'coverage/',
+        // Only interfaces, so there's no runtime code to cover
+        'src/types.ts',
         'src/main.tsx',
         'src/pages/options-main.tsx',
         '**/*.d.ts',

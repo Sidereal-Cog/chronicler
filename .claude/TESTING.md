@@ -17,8 +17,6 @@ npm test -- -t "name of test"     # One test
 - `tests/components/` - `App`, `LoginScreen`, and `Options`
 - `tests/setup.ts` - Global mocks
 
-Three suites in `App.test.tsx` (input validation, file handling, and import flow; 19 tests) are skipped.
-
 ## Coverage Goals
 
 - 80% or more for critical paths: ICS parsing, import, and OAuth
@@ -58,7 +56,7 @@ vi.mocked(global.fetch).mockResolvedValueOnce({
 - Set up mocks before importing the module under test. Use `await import()` when the order matters.
 - Use `vi.spyOn()` to override a single browser API or `browserApi` function.
 - Use `findBy` queries instead of `getBy` with `waitFor`.
-- Wrap state changes in `act()`, and flush promises after rendering:
+- Flush promises after rendering:
 
 ```typescript
 const flushPromises = () => act(async () => {
@@ -66,4 +64,11 @@ const flushPromises = () => act(async () => {
 });
 ```
 
-Don't rely on the `simulateDrop` helper in `App.test.tsx`. Synthetic drops don't carry the file in the test environment, and only the skipped suites use it.
+- Don't wrap user-event calls in `act()`. user-event already does, and nesting them prints "The current testing environment is not configured to support act(...)".
+- With fake timers, attach a `rejects` assertion before advancing the timers, so the rejection is never unhandled. Retried requests back off for 1, 2, then 4 seconds.
+
+## Loading Files in `App.test.tsx`
+
+- `uploadFile(user, file)` selects a file with the hidden file input. To select a file the input's `accept` would block, such as a `.txt`, create the user with `userEvent.setup({ applyAccept: false })`.
+- `dropFiles(element, ...files)` drops files on the drop zone with `fireEvent`. Don't build a `new DragEvent()`: happy-dom ignores its `dataTransfer`, so the file never arrives.
+- `mockParse(count, fileName)` makes the parser return that many events, and `renderSignedIn()` renders the main screen.

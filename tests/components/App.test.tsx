@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+// Tests for the main UI: sign-in states, loading a file by picker or drop,
+// file validation, duplicate checks, importing, cancelling, and signing out.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { App } from '../../src/App';
 import * as browserApi from '../../src/utils/browserApi';
 import * as icsParser from '../../src/utils/icsParser';
 import * as googleCalendar from '../../src/utils/googleCalendar';
+import type { CalendarEvent } from '../../src/types';
 import browser from 'webextension-polyfill';
 
 // Helper to flush all promises
@@ -18,25 +21,44 @@ const createMockFile = (content: string, fileName: string = 'test.ics'): File =>
   return new File([content], fileName, { type: 'text/calendar' });
 };
 
-// Helper to trigger drag and drop
-const simulateDrop = async (element: HTMLElement, file: File) => {
-  const dataTransfer = {
-    files: [file],
-    types: ['Files']
-  };
-
-  await act(async () => {
-    element.dispatchEvent(
-      new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dataTransfer as unknown as DataTransfer })
-    );
-  });
-
-  await act(async () => {
-    element.dispatchEvent(
-      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dataTransfer as unknown as DataTransfer })
-    );
-  });
+// fireEvent assigns dataTransfer itself. happy-dom ignores it in `new DragEvent()`.
+const dropFiles = (element: Element, ...files: File[]): void => {
+  const dataTransfer = { files, types: ['Files'] };
+  fireEvent.dragOver(element, { dataTransfer });
+  fireEvent.drop(element, { dataTransfer });
 };
+
+/** Selects a file with the hidden file input, as the file picker would. */
+const uploadFile = async (user: UserEvent, file: File): Promise<void> => {
+  await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, file);
+};
+
+/** Events named "Event 1", "Event 2" and so on, one per day. */
+const makeEvents = (count: number): CalendarEvent[] => Array.from({ length: count }, (_, i) => ({
+  summary: `Event ${i + 1}`,
+  start: { dateTime: new Date(Date.UTC(2024, 0, 15 + i, 10)).toISOString() },
+  end: { dateTime: new Date(Date.UTC(2024, 0, 15 + i, 11)).toISOString() }
+}));
+
+/** Makes parseICSFile return `count` events from `fileName`. */
+const mockParse = (count: number, fileName: string = 'test.ics') =>
+  vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
+    events: makeEvents(count),
+    totalEvents: count,
+    fileName
+  });
+
+/** Renders App signed in and waits for the main screen. */
+const renderSignedIn = async (options?: Parameters<typeof userEvent.setup>[0]): Promise<UserEvent> => {
+  vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(true);
+  vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue('primary');
+  const user = userEvent.setup(options);
+  render(<App />);
+  await flushPromises();
+  return user;
+};
+
+const dropZone = (): HTMLElement => screen.getByRole('button', { name: /Drop your .ics file here/i });
 
 describe('App', () => {
   const mockIcsContent = `BEGIN:VCALENDAR
@@ -52,6 +74,12 @@ END:VCALENDAR`;
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  // Spies on module functions would otherwise carry into later suites, which
+  // rely on the real import going through the mocked fetch
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('Authentication states', () => {
@@ -98,686 +126,299 @@ END:VCALENDAR`;
     });
   });
 
-  /*
-   * TODO: Fix Input Validation component tests
-   *
-   * These tests are currently commented out because they cause stack overflow
-   * errors in the test environment when handling errors. The issue appears to be
-   * with vitest/jsdom trying to format large error stacks for console output.
-   *
-   * The validation logic itself is implemented and working in production.
-   * These tests can be manually verified or re-enabled with a different approach.
-   *
-   * Possible fixes:
-   * 1. Mock console.error to prevent stack overflow in test output
-   * 2. Use smaller test data that doesn't trigger the formatting issue
-   * 3. Test validation logic directly without rendering the full component
-   */
-  describe.skip('Input validation', () => {
+  describe('Input validation', () => {
     beforeEach(() => {
-      vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(true);
-      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue('primary');
+      vi.spyOn(console, 'error').mockImplementation(() => {});
     });
 
+    /** A file whose reported size is `size` bytes, without allocating it. */
+    const fileOfSize = (size: number, fileName: string): File => {
+      const file = createMockFile('content', fileName);
+      Object.defineProperty(file, 'size', { value: size });
+      return file;
+    };
+
     it('should reject file larger than 10MB', async () => {
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
+      const parseSpy = mockParse(1);
+      const user = await renderSignedIn();
 
-      // Create a small file but mock its size to be > 10MB
-      const largeFile = new File(['content'], 'large.ics', { type: 'text/calendar' });
-      Object.defineProperty(largeFile, 'size', {
-        value: 10 * 1024 * 1024 + 1,
-        writable: false
-      });
+      await uploadFile(user, fileOfSize(10 * 1024 * 1024 + 1, 'large.ics'));
 
-      // Use file input to upload
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [largeFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/File too large/i)).toBeInTheDocument();
-        expect(screen.getByText(/Maximum file size is 10MB/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText(/File too large \(10\.0MB\)\. Maximum file size is 10MB\./)).toBeInTheDocument();
+      expect(parseSpy).not.toHaveBeenCalled();
     });
 
     it('should accept file at exactly 10MB', async () => {
-      const user = userEvent.setup();
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ics'
-      });
+      mockParse(1, 'exact.ics');
+      const user = await renderSignedIn();
 
-      render(<App />);
-      await flushPromises();
+      await uploadFile(user, fileOfSize(10 * 1024 * 1024, 'exact.ics'));
 
-      // Create file with size exactly at 10MB
-      const exactFile = new File(['content'], 'exact.ics', { type: 'text/calendar' });
-      Object.defineProperty(exactFile, 'size', {
-        value: 10 * 1024 * 1024,
-        writable: false
-      });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [exactFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText(/File too large/i)).not.toBeInTheDocument();
-        expect(screen.getByText(/Found 1 event/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Found 1 event in exact.ics')).toBeInTheDocument();
+      expect(screen.queryByText(/File too large/i)).not.toBeInTheDocument();
     });
 
     it('should reject non-ICS file types', async () => {
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
+      const parseSpy = mockParse(1);
+      // The input's accept attribute would otherwise stop user-event selecting the file
+      const user = await renderSignedIn({ applyAccept: false });
 
-      const txtFile = new File(['some content'], 'test.txt', { type: 'text/plain' });
+      await uploadFile(user, new File(['some content'], 'test.txt', { type: 'text/plain' }));
 
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [txtFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Please select a valid .ics or .ical file/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Invalid file type. Please select a .ics or .ical file.')).toBeInTheDocument();
+      expect(parseSpy).not.toHaveBeenCalled();
     });
 
-    it('should accept .ics file extension', async () => {
-      const user = userEvent.setup();
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ics'
-      });
+    it.each(['test.ics', 'test.ical'])('should accept %s', async (fileName) => {
+      mockParse(1, fileName);
+      const user = await renderSignedIn();
 
-      render(<App />);
-      await flushPromises();
+      await uploadFile(user, createMockFile(mockIcsContent, fileName));
 
-      const icsFile = new File(['content'], 'test.ics', { type: 'text/calendar' });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [icsFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Found 1 event/i)).toBeInTheDocument();
-      });
-    });
-
-    it('should accept .ical file extension', async () => {
-      const user = userEvent.setup();
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ical'
-      });
-
-      render(<App />);
-      await flushPromises();
-
-      const icalFile = new File(['content'], 'test.ical', { type: 'text/calendar' });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [icalFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Found 1 event/i)).toBeInTheDocument();
-      });
-    });
-
-    it('should accept uppercase .ICS extension', async () => {
-      const user = userEvent.setup();
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'TEST.ICS'
-      });
-
-      render(<App />);
-      await flushPromises();
-
-      const icsFile = new File(['content'], 'TEST.ICS', { type: 'text/calendar' });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [icsFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Found 1 event/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText(`Found 1 event in ${fileName}`)).toBeInTheDocument();
     });
 
     it('should reject file with more than 1000 events', async () => {
-      const user = userEvent.setup();
+      mockParse(1001, 'many.ics');
+      const user = await renderSignedIn();
 
-      const tooManyEvents = Array.from({ length: 1001 }, (_, i) => ({
-        summary: `Event ${i}`,
-        start: { dateTime: '2024-01-15T10:00:00Z' },
-        end: { dateTime: '2024-01-15T11:00:00Z' }
-      }));
+      await uploadFile(user, createMockFile(mockIcsContent, 'many.ics'));
 
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: tooManyEvents,
-        totalEvents: 1001,
-        fileName: 'many.ics'
-      });
-
-      render(<App />);
-      await flushPromises();
-
-      const file = new File(['content'], 'many.ics', { type: 'text/calendar' });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [file],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Too many events/i)).toBeInTheDocument();
-        expect(screen.getByText(/Maximum 1000 events/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText(
+        'Too many events (1001). Maximum supported is 1000 events per file.'
+      )).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Import 1001 Events/i })).not.toBeInTheDocument();
     });
 
     it('should accept file with exactly 1000 events', async () => {
-      const user = userEvent.setup();
+      mockParse(1000, 'thousand.ics');
+      const user = await renderSignedIn();
 
-      const exactEvents = Array.from({ length: 1000 }, (_, i) => ({
-        summary: `Event ${i}`,
-        start: { dateTime: '2024-01-15T10:00:00Z' },
-        end: { dateTime: '2024-01-15T11:00:00Z' }
-      }));
+      await uploadFile(user, createMockFile(mockIcsContent, 'thousand.ics'));
 
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: exactEvents,
-        totalEvents: 1000,
-        fileName: 'thousand.ics'
-      });
-
-      render(<App />);
-      await flushPromises();
-
-      const file = new File(['content'], 'thousand.ics', { type: 'text/calendar' });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [file],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText(/Too many events/i)).not.toBeInTheDocument();
-        expect(screen.getByText(/Found 1000 events/i)).toBeInTheDocument();
-      });
-    });
-
-    it('should accept small file with few events', async () => {
-      const user = userEvent.setup();
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'small.ics'
-      });
-
-      render(<App />);
-      await flushPromises();
-
-      const smallFile = new File(['BEGIN:VCALENDAR...'], 'small.ics', { type: 'text/calendar' });
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-
-      await act(async () => {
-        Object.defineProperty(fileInput, 'files', {
-          value: [smallFile],
-          configurable: true
-        });
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Found 1 event/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Found 1000 events in thousand.ics')).toBeInTheDocument();
+      expect(screen.queryByText(/Too many events/i)).not.toBeInTheDocument();
     });
   });
 
-  /*
-   * TODO: Fix drag-and-drop file handling tests
-   *
-   * These tests are currently commented out because the drag-and-drop simulation
-   * using synthetic DragEvent doesn't properly work in jsdom test environment.
-   * The dataTransfer property doesn't properly transfer file objects.
-   *
-   * Options to fix:
-   * 1. Test the underlying handleFile function directly instead of simulating drag-and-drop
-   * 2. Use a different file upload simulation approach with @testing-library/user-event
-   * 3. Mock the file handling at a higher level and test the business logic separately
-   *
-   * The core file parsing and import logic is still well-tested through unit tests.
-   */
-  describe.skip('File handling', () => {
+  describe('File handling', () => {
     beforeEach(() => {
-      vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(true);
-      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue('primary');
+      vi.spyOn(console, 'error').mockImplementation(() => {});
     });
 
     it('should parse ICS file on drag and drop', async () => {
-      const parseICSFileSpy = vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ics'
-      });
-
-      render(<App />);
-      await flushPromises();
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
+      const parseSpy = mockParse(1);
+      await renderSignedIn();
       const file = createMockFile(mockIcsContent);
 
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
+      dropFiles(dropZone(), file);
 
-      expect(parseICSFileSpy).toHaveBeenCalledWith(file);
-      expect(await screen.findByText(/Found 1 event in test.ics/i)).toBeInTheDocument();
+      expect(await screen.findByText('Found 1 event in test.ics')).toBeInTheDocument();
+      expect(parseSpy).toHaveBeenCalledWith(file);
     });
 
     it('should parse ICS file on file input', async () => {
-      const parseICSFileSpy = vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ics'
-      });
-
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-
-      await act(async () => {
-        await user.click(dropZone);
-      });
-
-      const fileInput = screen.getByRole('button', { hidden: true }).parentElement?.querySelector('input[type="file"]');
-      expect(fileInput).toBeInTheDocument();
-
+      const parseSpy = mockParse(1);
+      const user = await renderSignedIn();
       const file = createMockFile(mockIcsContent);
-      await act(async () => {
-        await user.upload(fileInput as HTMLInputElement, file);
-      });
-      await flushPromises();
 
-      expect(parseICSFileSpy).toHaveBeenCalledWith(file);
+      await uploadFile(user, file);
+
+      expect(await screen.findByText('Found 1 event in test.ics')).toBeInTheDocument();
+      expect(parseSpy).toHaveBeenCalledWith(file);
     });
 
     it('should show import button after parsing file', async () => {
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ics'
-      });
+      mockParse(1);
+      await renderSignedIn();
 
-      render(<App />);
-      await flushPromises();
+      dropFiles(dropZone(), createMockFile(mockIcsContent));
 
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile(mockIcsContent);
-
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      expect(await screen.findByRole('button', { name: /Import 1 Event/i })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Import 1 Event' })).toBeInTheDocument();
     });
 
     it('should handle multiple events', async () => {
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [
-          {
-            summary: 'Event 1',
-            start: { dateTime: '2024-01-15T10:00:00Z' },
-            end: { dateTime: '2024-01-15T11:00:00Z' }
-          },
-          {
-            summary: 'Event 2',
-            start: { dateTime: '2024-01-16T10:00:00Z' },
-            end: { dateTime: '2024-01-16T11:00:00Z' }
-          },
-          {
-            summary: 'Event 3',
-            start: { dateTime: '2024-01-17T10:00:00Z' },
-            end: { dateTime: '2024-01-17T11:00:00Z' }
-          }
-        ],
-        totalEvents: 3,
-        fileName: 'events.ics'
-      });
+      mockParse(3, 'events.ics');
+      await renderSignedIn();
 
-      render(<App />);
-      await flushPromises();
+      dropFiles(dropZone(), createMockFile(mockIcsContent, 'events.ics'));
 
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile(mockIcsContent, 'events.ics');
-
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      expect(await screen.findByText(/Found 3 events in events.ics/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Import 3 Events/i })).toBeInTheDocument();
+      expect(await screen.findByText('Found 3 events in events.ics')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Import 3 Events' })).toBeInTheDocument();
     });
 
     it('should reject non-ICS files', async () => {
-      render(<App />);
-      await flushPromises();
+      const parseSpy = mockParse(1);
+      await renderSignedIn();
 
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = new File(['test'], 'test.txt', { type: 'text/plain' });
+      dropFiles(dropZone(), new File(['test'], 'test.txt', { type: 'text/plain' }));
 
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      expect(await screen.findByText(/Please drop a valid .ics or .ical file/i)).toBeInTheDocument();
+      expect(await screen.findByText('Please drop a valid .ics or .ical file')).toBeInTheDocument();
+      expect(parseSpy).not.toHaveBeenCalled();
     });
 
     it('should show error message on parse failure', async () => {
-      vi.spyOn(icsParser, 'parseICSFile').mockRejectedValue(
-        new Error('Invalid ICS format')
-      );
+      vi.spyOn(icsParser, 'parseICSFile').mockRejectedValue(new Error('Invalid ICS format'));
+      await renderSignedIn();
 
-      render(<App />);
-      await flushPromises();
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile('invalid content');
-
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
+      dropFiles(dropZone(), createMockFile('invalid content'));
 
       expect(await screen.findByText('Invalid ICS format')).toBeInTheDocument();
     });
   });
 
-  // Import flow tests also depend on file handling working correctly
-  describe.skip('Import flow', () => {
-    beforeEach(() => {
-      vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(true);
-      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue('primary');
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [{
-          summary: 'Test Event',
-          start: { dateTime: '2024-01-15T10:00:00Z' },
-          end: { dateTime: '2024-01-15T11:00:00Z' }
-        }],
-        totalEvents: 1,
-        fileName: 'test.ics'
-      });
-    });
+  describe('Import flow', () => {
+    let importSpy: ReturnType<typeof vi.spyOn<typeof googleCalendar, 'importEventsToCalendar'>>;
 
-    it('should import events successfully', async () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
       vi.spyOn(browserApi, 'getAuthToken').mockResolvedValue('test_token');
-      vi.spyOn(googleCalendar, 'importEventsToCalendar').mockResolvedValue({
+      vi.spyOn(googleCalendar, 'detectDuplicates').mockResolvedValue({ duplicates: [], total: 0 });
+      importSpy = vi.spyOn(googleCalendar, 'importEventsToCalendar').mockResolvedValue({
         success: true,
         imported: 1,
         failed: 0,
         errors: []
       });
+    });
 
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
+    /** Loads a file with `count` events and clicks its Import button. */
+    const loadAndImport = async (count: number): Promise<UserEvent> => {
+      mockParse(count);
+      const user = await renderSignedIn();
+      await uploadFile(user, createMockFile(mockIcsContent));
+      const label = `Import ${count} Event${count !== 1 ? 's' : ''}`;
+      await user.click(await screen.findByRole('button', { name: label }));
+      return user;
+    };
 
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile(mockIcsContent);
+    it('should import events successfully', async () => {
+      await loadAndImport(1);
 
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      const importButton = await screen.findByRole('button', { name: /Import 1 Event/i });
-
-      await act(async () => {
-        await user.click(importButton);
-      });
-      await flushPromises();
-
-      expect(await screen.findByText(/Successfully imported 1 event/i)).toBeInTheDocument();
+      expect(await screen.findByText('Imported 1 event successfully')).toBeInTheDocument();
+      expect(screen.getByText('Import Complete')).toBeInTheDocument();
+      expect(importSpy).toHaveBeenCalledWith(
+        makeEvents(1), 'test_token', 'primary', expect.any(Function), expect.any(Object)
+      );
     });
 
     it('should track progress during import', async () => {
-      vi.spyOn(browserApi, 'getAuthToken').mockResolvedValue('test_token');
-
-      let progressCallback: ((current: number, total: number) => void) | undefined;
-      vi.spyOn(googleCalendar, 'importEventsToCalendar').mockImplementation(
-        async (_events, _token, _calendarId, onProgress) => {
-          progressCallback = onProgress;
-          if (progressCallback) {
-            progressCallback(1, 3);
-            await flushPromises();
-            progressCallback(2, 3);
-            await flushPromises();
-            progressCallback(3, 3);
-          }
-          return { success: true, imported: 3, failed: 0, errors: [] };
-        }
-      );
-
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [
-          { summary: 'Event 1', start: { dateTime: '2024-01-15T10:00:00Z' }, end: { dateTime: '2024-01-15T11:00:00Z' } },
-          { summary: 'Event 2', start: { dateTime: '2024-01-16T10:00:00Z' }, end: { dateTime: '2024-01-16T11:00:00Z' } },
-          { summary: 'Event 3', start: { dateTime: '2024-01-17T10:00:00Z' }, end: { dateTime: '2024-01-17T11:00:00Z' } }
-        ],
-        totalEvents: 3,
-        fileName: 'test.ics'
+      // Report the first event, then stay in progress
+      importSpy.mockImplementation(async (_events, _token, _calendarId, onProgress) => {
+        onProgress?.(1, 3);
+        return new Promise(() => {});
       });
 
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
+      await loadAndImport(3);
 
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile(mockIcsContent);
-
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      const importButton = await screen.findByRole('button', { name: /Import 3 Events/i });
-
-      await act(async () => {
-        await user.click(importButton);
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/Importing events/i)).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Importing events (1/3)...')).toBeInTheDocument();
+      expect(screen.getByText('Event 1')).toBeInTheDocument();
+      expect(screen.getByText('33%')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cancel Import' })).toBeInTheDocument();
     });
 
     it('should handle partial import failures', async () => {
-      vi.spyOn(browserApi, 'getAuthToken').mockResolvedValue('test_token');
-      vi.spyOn(googleCalendar, 'importEventsToCalendar').mockResolvedValue({
+      importSpy.mockResolvedValue({
         success: false,
         imported: 2,
         failed: 1,
         errors: ['Event "Event 3": Failed to create event']
       });
 
-      vi.spyOn(icsParser, 'parseICSFile').mockResolvedValue({
-        events: [
-          { summary: 'Event 1', start: { dateTime: '2024-01-15T10:00:00Z' }, end: { dateTime: '2024-01-15T11:00:00Z' } },
-          { summary: 'Event 2', start: { dateTime: '2024-01-16T10:00:00Z' }, end: { dateTime: '2024-01-16T11:00:00Z' } },
-          { summary: 'Event 3', start: { dateTime: '2024-01-17T10:00:00Z' }, end: { dateTime: '2024-01-17T11:00:00Z' } }
-        ],
-        totalEvents: 3,
-        fileName: 'test.ics'
-      });
+      await loadAndImport(3);
 
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile(mockIcsContent);
-
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      const importButton = await screen.findByRole('button', { name: /Import 3 Events/i });
-
-      await act(async () => {
-        await user.click(importButton);
-      });
-      await flushPromises();
-
-      expect(await screen.findByText(/Imported 2 events, 1 failed/i)).toBeInTheDocument();
-      expect(screen.getByText(/Event "Event 3": Failed to create event/i)).toBeInTheDocument();
+      expect(await screen.findByText('Imported 2 events, 1 failed')).toBeInTheDocument();
+      expect(screen.getByText('Failed Events:')).toBeInTheDocument();
+      expect(screen.getByText(/Event "Event 3": Failed to create event/)).toBeInTheDocument();
     });
 
     it('should handle authentication failure during import', async () => {
-      vi.spyOn(browserApi, 'getAuthToken').mockRejectedValue(
-        new Error('Authentication failed')
-      );
+      vi.mocked(browserApi.getAuthToken).mockRejectedValue(new Error('Authentication failed'));
 
-      const user = userEvent.setup();
-      render(<App />);
-      await flushPromises();
-
-      const dropZone = await screen.findByText(/Drop your .ics file here/i);
-      const file = createMockFile(mockIcsContent);
-
-      await simulateDrop(dropZone.closest('button')!, file);
-      await flushPromises();
-
-      const importButton = await screen.findByRole('button', { name: /Import 1 Event/i });
-
-      await act(async () => {
-        await user.click(importButton);
-      });
-      await flushPromises();
+      await loadAndImport(1);
 
       expect(await screen.findByText('Authentication failed')).toBeInTheDocument();
+      expect(importSpy).not.toHaveBeenCalled();
+    });
+
+    it('should still import when the duplicate check fails', async () => {
+      vi.mocked(googleCalendar.detectDuplicates).mockRejectedValue(new Error('Failed to fetch'));
+
+      await loadAndImport(1);
+
+      expect(await screen.findByText('Imported 1 event successfully')).toBeInTheDocument();
+      expect(importSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['HTTP 429: Rate limit exceeded', 'Too many requests. Please wait a moment and try again.'],
+      ['Failed to fetch', 'Network error. Please check your connection and try again.'],
+      ['Daily quota exceeded', 'Calendar API quota exceeded. Please try again later.'],
+      ['Insufficient permission', 'Calendar access denied. Please check your permissions.'],
+      ['Something unexpected', 'Something unexpected']
+    ])('should explain the error "%s"', async (error, shown) => {
+      importSpy.mockRejectedValue(new Error(error));
+
+      await loadAndImport(1);
+
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+    });
+
+    it('should show a general message when the error has no text', async () => {
+      importSpy.mockRejectedValue('not an Error');
+
+      await loadAndImport(1);
+
+      expect(await screen.findByText('Failed to import events')).toBeInTheDocument();
+    });
+
+    describe('with duplicates', () => {
+      // The second of three events may already be in the calendar
+      beforeEach(() => {
+        vi.mocked(googleCalendar.detectDuplicates).mockResolvedValue({ duplicates: [1], total: 1 });
+      });
+
+      it('should warn before importing', async () => {
+        await loadAndImport(3);
+
+        expect(await screen.findByText('Duplicate Events Detected')).toBeInTheDocument();
+        expect(screen.getByText('1 event may already exist in your calendar.')).toBeInTheDocument();
+        expect(screen.getByText('Found 3 events (1 may be duplicates)')).toBeInTheDocument();
+        expect(importSpy).not.toHaveBeenCalled();
+      });
+
+      it('should import only the other events with Skip Duplicates', async () => {
+        const user = await loadAndImport(3);
+
+        await user.click(await screen.findByRole('button', { name: 'Skip Duplicates' }));
+
+        expect(await screen.findByText('Imported 1 event successfully')).toBeInTheDocument();
+        const [first, , third] = makeEvents(3);
+        expect(importSpy).toHaveBeenCalledWith(
+          [first, third], 'test_token', 'primary', expect.any(Function), expect.any(Object)
+        );
+      });
+
+      it('should import every event with Import All', async () => {
+        const user = await loadAndImport(3);
+
+        await user.click(await screen.findByRole('button', { name: 'Import All' }));
+
+        expect(await screen.findByText('Imported 1 event successfully')).toBeInTheDocument();
+        expect(importSpy).toHaveBeenCalledWith(
+          makeEvents(3), 'test_token', 'primary', expect.any(Function), expect.any(Object)
+        );
+      });
+
+      it('should close the warning with Cancel', async () => {
+        const user = await loadAndImport(3);
+
+        await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+        expect(screen.queryByText('Duplicate Events Detected')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Import 3 Events' })).toBeInTheDocument();
+        expect(importSpy).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -837,10 +478,7 @@ END:VCALENDAR`;
       const user = userEvent.setup();
       render(<App />);
       await flushPromises();
-      await user.upload(
-        document.querySelector('input[type="file"]') as HTMLInputElement,
-        createMockFile(mockIcsContent)
-      );
+      await uploadFile(user, createMockFile(mockIcsContent));
       await user.click(await screen.findByRole('button', { name: 'Import 3 Events' }));
       return user;
     };
@@ -911,11 +549,7 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      const settingsButton = await screen.findByTitle('Settings');
-
-      await act(async () => {
-        await user.click(settingsButton);
-      });
+      await user.click(await screen.findByTitle('Settings'));
 
       expect(browser.runtime.openOptionsPage).toHaveBeenCalled();
     });
@@ -927,12 +561,7 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      const logoutButton = await screen.findByTitle('Sign out');
-
-      await act(async () => {
-        await user.click(logoutButton);
-      });
-      await flushPromises();
+      await user.click(await screen.findByTitle('Sign out'));
 
       expect(browserApi.clearAuth).toHaveBeenCalled();
 
@@ -951,19 +580,12 @@ END:VCALENDAR`;
       render(<App />);
       await flushPromises();
 
-      const logoutButton = await screen.findByTitle('Sign out');
+      await user.click(await screen.findByTitle('Sign out'));
 
-      await act(async () => {
-        await user.click(logoutButton);
-      });
-      await flushPromises();
-
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
+      await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalledWith(
         'Logout error:',
         expect.any(Error)
-      );
-
-      consoleErrorSpy.mockRestore();
+      ));
     });
   });
 
@@ -980,15 +602,10 @@ END:VCALENDAR`;
 
       expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
 
-      const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
-
       // Mock becomes authenticated after login
       checkAuthStatusSpy.mockResolvedValue(true);
 
-      await act(async () => {
-        await user.click(loginButton);
-      });
-      await flushPromises();
+      await user.click(screen.getByRole('button', { name: /Sign in with Google/i }));
 
       // The component should show main interface after login callback
       expect(await screen.findByText(/Drop your .ics file here/i)).toBeInTheDocument();

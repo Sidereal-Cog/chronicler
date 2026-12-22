@@ -67,12 +67,16 @@ vi.mock('webextension-polyfill', () => ({
         addListener: vi.fn()
       },
       openOptionsPage: vi.fn().mockResolvedValue(undefined),
-      getManifest: vi.fn(() => ({ version: '9.8.7' }))
+      getManifest: vi.fn(() => ({ version: '9.8.7' })),
+      getURL: vi.fn((path: string) => `chrome-extension://test/${path}`)
     },
     action: {
       onClicked: {
         addListener: vi.fn()
       }
+    },
+    windows: {
+      create: vi.fn(() => Promise.resolve({}))
     },
     sidePanel: {
       open: vi.fn(() => Promise.resolve()),

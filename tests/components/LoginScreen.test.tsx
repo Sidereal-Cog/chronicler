@@ -41,9 +41,7 @@ describe('LoginScreen', () => {
 
     const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
 
     await flushPromises();
 
@@ -64,9 +62,7 @@ describe('LoginScreen', () => {
 
     const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
 
     // Check loading state
     expect(await screen.findByText(/Signing in.../i)).toBeInTheDocument();
@@ -92,9 +88,7 @@ describe('LoginScreen', () => {
 
     const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
 
     await flushPromises();
 
@@ -118,9 +112,7 @@ describe('LoginScreen', () => {
     render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} message="Session expired" />);
     await flushPromises();
 
-    await act(async () => {
-      await user.click(screen.getByRole('button', { name: /Sign in with Google/i }));
-    });
+    await user.click(screen.getByRole('button', { name: /Sign in with Google/i }));
     await flushPromises();
 
     expect(await screen.findByText('Authentication failed')).toBeInTheDocument();
@@ -136,9 +128,7 @@ describe('LoginScreen', () => {
 
     const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
 
     await flushPromises();
 
@@ -156,9 +146,7 @@ describe('LoginScreen', () => {
 
     const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
 
     await flushPromises();
 
@@ -178,18 +166,14 @@ describe('LoginScreen', () => {
     const loginButton = screen.getByRole('button', { name: /Sign in with Google/i });
 
     // First attempt - fails
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
     await flushPromises();
 
     expect(await screen.findByText('First attempt failed')).toBeInTheDocument();
     expect(mockOnLoginSuccess).not.toHaveBeenCalled();
 
     // Second attempt - succeeds
-    await act(async () => {
-      await user.click(loginButton);
-    });
+    await user.click(loginButton);
     await flushPromises();
 
     expect(getAuthTokenSpy).toHaveBeenCalledTimes(2);
