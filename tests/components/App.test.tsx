@@ -1,5 +1,6 @@
-// Tests for the main UI: sign-in states, loading a file by picker or drop,
-// file validation, duplicate checks, importing, cancelling, and signing out.
+// Tests for the main UI: sign-in states, loading a file by picker or drop or
+// from a link, file validation, duplicate checks, importing, cancelling, and
+// signing out.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
@@ -10,6 +11,7 @@ import * as icsParser from '../../src/utils/icsParser';
 import * as googleCalendar from '../../src/utils/googleCalendar';
 import type { CalendarEvent } from '../../src/types';
 import browser from 'webextension-polyfill';
+import { clearMockStorage, getMockSessionStorage, setMockSessionStorage } from '../setup';
 
 // Helper to flush all promises
 const flushPromises = () => act(async () => {
@@ -609,6 +611,67 @@ END:VCALENDAR`;
 
       // The component should show main interface after login callback
       expect(await screen.findByText(/Drop your .ics file here/i)).toBeInTheDocument();
+    });
+  });
+  describe('Files from links', () => {
+    beforeEach(() => {
+      clearMockStorage();
+    });
+
+    it('should load a file sent from a link, name its site, and remove it', async () => {
+      setMockSessionStorage({
+        pending_import: { status: 'ready', fileName: 'invite.ics', content: mockIcsContent, sourceHost: 'example.com' }
+      });
+      const parseSpy = mockParse(2, 'invite.ics');
+
+      await renderSignedIn();
+
+      expect(await screen.findByText('Found 2 events in invite.ics from example.com')).toBeInTheDocument();
+      const file = parseSpy.mock.calls[0][0];
+      expect(file.name).toBe('invite.ics');
+      expect(await file.text()).toBe(mockIcsContent);
+      expect(getMockSessionStorage()).toEqual({});
+    });
+
+    it('should show the error when the link could not be fetched', async () => {
+      setMockSessionStorage({
+        pending_import: { status: 'error', message: 'Chronicler needs access to example.com to import this link.' }
+      });
+
+      await renderSignedIn();
+
+      expect(await screen.findByText('Chronicler needs access to example.com to import this link.')).toBeInTheDocument();
+    });
+
+    it('should wait for sign-in before loading the file', async () => {
+      const pending = { status: 'ready', fileName: 'invite.ics', content: mockIcsContent, sourceHost: 'example.com' };
+      setMockSessionStorage({ pending_import: pending });
+      const checkAuthStatusSpy = vi.spyOn(browserApi, 'checkAuthStatus').mockResolvedValue(false);
+      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue(null);
+      vi.spyOn(browserApi, 'getAuthToken').mockResolvedValue('test_token');
+      mockParse(1, 'invite.ics');
+
+      const user = userEvent.setup();
+      render(<App />);
+      await flushPromises();
+
+      expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
+      expect(getMockSessionStorage()).toEqual({ pending_import: pending });
+
+      checkAuthStatusSpy.mockResolvedValue(true);
+      await user.click(screen.getByRole('button', { name: /Sign in with Google/i }));
+
+      expect(await screen.findByText('Found 1 event in invite.ics from example.com')).toBeInTheDocument();
+    });
+
+    it('should ignore a malformed record', async () => {
+      setMockSessionStorage({ pending_import: { status: 'ready', fileName: 'invite.ics' } });
+      const parseSpy = mockParse(1);
+
+      await renderSignedIn();
+
+      expect(parseSpy).not.toHaveBeenCalled();
+      expect(getMockSessionStorage()).toEqual({});
     });
   });
 });

@@ -11,9 +11,12 @@ import {
   getCalendars,
   setDefaultCalendar,
   getDefaultCalendar,
-  getExtensionVersion
+  getExtensionVersion,
+  takePendingImport,
+  getDownloadInterception,
+  setDownloadInterception
 } from '../../src/utils/browserApi';
-import { clearMockStorage } from '../setup';
+import { clearMockStorage, getMockSessionStorage, setMockSessionStorage } from '../setup';
 
 describe('browserApi', () => {
   beforeEach(() => {
@@ -299,6 +302,89 @@ describe('browserApi', () => {
       expect(browser.storage.local.set).toHaveBeenCalledWith({
         default_calendar: 'custom@example.com'
       });
+    });
+  });
+
+  describe('takePendingImport', () => {
+    const ready = { status: 'ready', fileName: 'invite.ics', content: 'BEGIN:VCALENDAR', sourceHost: 'example.com' };
+
+    it('should return the stored file and remove it', async () => {
+      setMockSessionStorage({ pending_import: ready });
+
+      expect(await takePendingImport()).toEqual(ready);
+      expect(getMockSessionStorage()).toEqual({});
+    });
+
+    it('should return a stored error', async () => {
+      const error = { status: 'error', message: 'Failed' };
+      setMockSessionStorage({ pending_import: error });
+
+      expect(await takePendingImport()).toEqual(error);
+    });
+
+    it('should return null when nothing is stored', async () => {
+      expect(await takePendingImport()).toBeNull();
+      expect(browser.storage.session.remove).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a string', 'invite.ics'],
+      ['a file without content', { status: 'ready', fileName: 'invite.ics', sourceHost: 'example.com' }],
+      ['an error without a message', { status: 'error' }],
+      ['an unknown status', { status: 'other', message: 'x' }]
+    ])('should remove and ignore %s', async (_, value) => {
+      setMockSessionStorage({ pending_import: value });
+
+      expect(await takePendingImport()).toBeNull();
+      expect(getMockSessionStorage()).toEqual({});
+    });
+  });
+
+  describe('download interception', () => {
+    const permissions = { permissions: ['downloads'], origins: ['<all_urls>'] };
+
+    it('should be on when saved and the permissions are still granted', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({ intercept_downloads: true });
+      vi.mocked(browser.permissions.contains).mockResolvedValueOnce(true);
+
+      expect(await getDownloadInterception()).toBe(true);
+      expect(browser.permissions.contains).toHaveBeenCalledWith(permissions);
+    });
+
+    it('should be off when the permissions were revoked', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({ intercept_downloads: true });
+      vi.mocked(browser.permissions.contains).mockResolvedValueOnce(false);
+
+      expect(await getDownloadInterception()).toBe(false);
+    });
+
+    it('should be off when never turned on, without checking permissions', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({});
+
+      expect(await getDownloadInterception()).toBe(false);
+      expect(browser.permissions.contains).not.toHaveBeenCalled();
+    });
+
+    it('should ask for the permissions and save the setting when granted', async () => {
+      vi.mocked(browser.permissions.request).mockResolvedValueOnce(true);
+
+      expect(await setDownloadInterception(true)).toBe(true);
+      expect(browser.permissions.request).toHaveBeenCalledWith(permissions);
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ intercept_downloads: true });
+    });
+
+    it('should not save the setting when the permissions are refused', async () => {
+      vi.mocked(browser.permissions.request).mockResolvedValueOnce(false);
+
+      expect(await setDownloadInterception(true)).toBe(false);
+      expect(browser.storage.local.set).not.toHaveBeenCalled();
+    });
+
+    it('should save the setting off and remove the permissions', async () => {
+      expect(await setDownloadInterception(false)).toBe(false);
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ intercept_downloads: false });
+      expect(browser.permissions.remove).toHaveBeenCalledWith(permissions);
+      expect(browser.permissions.request).not.toHaveBeenCalled();
     });
   });
 

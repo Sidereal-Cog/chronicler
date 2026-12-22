@@ -334,6 +334,92 @@ describe('Options', () => {
     });
   });
 
+  describe('Calendar Links', () => {
+    const checkbox = (): Promise<HTMLElement> =>
+      screen.findByRole('checkbox', { name: /Open .ics downloads in Chronicler/i });
+
+    beforeEach(() => {
+      vi.spyOn(browserApi, 'getUserProfile').mockResolvedValue(mockUserProfile);
+      vi.spyOn(browserApi, 'getCalendars').mockResolvedValue(mockCalendars);
+      vi.spyOn(browserApi, 'getDefaultCalendar').mockResolvedValue(null);
+      vi.spyOn(browserApi, 'getDownloadInterception').mockResolvedValue(false);
+    });
+
+    it('should show the saved setting', async () => {
+      vi.spyOn(browserApi, 'getDownloadInterception').mockResolvedValue(true);
+
+      render(<Options />);
+      await flushPromises();
+
+      expect(await checkbox()).toBeChecked();
+    });
+
+    it('should turn the setting on when access is granted', async () => {
+      const setSpy = vi.spyOn(browserApi, 'setDownloadInterception').mockResolvedValue(true);
+
+      const user = userEvent.setup();
+      render(<Options />);
+      await flushPromises();
+
+      await user.click(await checkbox());
+
+      expect(setSpy).toHaveBeenCalledWith(true);
+      expect(await checkbox()).toBeChecked();
+    });
+
+    it('should leave the setting off and explain why when access is refused', async () => {
+      vi.spyOn(browserApi, 'setDownloadInterception').mockResolvedValue(false);
+
+      const user = userEvent.setup();
+      render(<Options />);
+      await flushPromises();
+
+      await user.click(await checkbox());
+
+      expect(await screen.findByText(
+        'Chronicler needs access to your downloads and to all sites to open .ics downloads, so the setting is still off.'
+      )).toBeInTheDocument();
+      expect(await checkbox()).not.toBeChecked();
+    });
+
+    it('should turn the setting off', async () => {
+      vi.spyOn(browserApi, 'getDownloadInterception').mockResolvedValue(true);
+      const setSpy = vi.spyOn(browserApi, 'setDownloadInterception').mockResolvedValue(false);
+
+      const user = userEvent.setup();
+      render(<Options />);
+      await flushPromises();
+
+      await user.click(await checkbox());
+
+      expect(setSpy).toHaveBeenCalledWith(false);
+      expect(await checkbox()).not.toBeChecked();
+    });
+
+    it('should show the error when the setting cannot be changed', async () => {
+      vi.spyOn(browserApi, 'setDownloadInterception').mockRejectedValue(new Error('Permissions unavailable'));
+
+      const user = userEvent.setup();
+      render(<Options />);
+      await flushPromises();
+
+      await user.click(await checkbox());
+
+      expect(await screen.findByText('Permissions unavailable')).toBeInTheDocument();
+    });
+
+    it('should still load the page when the setting cannot be read', async () => {
+      vi.spyOn(browserApi, 'getDownloadInterception').mockRejectedValue(new Error('Permissions unavailable'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      render(<Options />);
+      await flushPromises();
+
+      expect(await screen.findByText('Test User')).toBeInTheDocument();
+      expect(await checkbox()).not.toBeChecked();
+    });
+  });
+
   describe('Error handling on initial load', () => {
     it('should display error message when data loading fails (non-auth error)', async () => {
       vi.spyOn(browserApi, 'getUserProfile').mockRejectedValue(

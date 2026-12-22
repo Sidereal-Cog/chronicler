@@ -1,14 +1,43 @@
 // Tests for the background script: message validation, sign-in token handling
 // (reusing a stored token until it nearly expires, and clearing it on
-// sign-out), the profile and calendar requests, and opening the main window
-// from the toolbar icon.
+// sign-out), the profile and calendar requests, opening the main window from
+// the toolbar icon, the "Import with Chronicler" menu item, and catching .ics
+// downloads in Chrome. The Firefox download path is in background.firefox.test.ts.
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import browser from 'webextension-polyfill';
+import type { Downloads, Menus } from 'webextension-polyfill';
 import type { BackgroundResponse } from '../../src/types';
-import { clearMockStorage } from '../setup';
+import { clearMockStorage, getMockSessionStorage, setMockStorage } from '../setup';
 
 type MessageListener = (message: unknown) => Promise<BackgroundResponse> | undefined;
 type ClickListener = () => Promise<void>;
+type MenuClickListener = (info: Partial<Menus.OnClickData>) => void;
+type DeterminingFilenameListener = (item: Downloads.DownloadItem, suggest: () => void) => boolean;
+
+const CALENDAR = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n';
+
+/** A successful fetch response holding a calendar file. */
+const calendarResponse = (): Response => ({
+  ok: true,
+  status: 200,
+  url: '',
+  headers: new Headers(),
+  text: () => Promise.resolve(CALENDAR)
+} as unknown as Response);
+
+/** A download of https://example.com/invite.ics, with any fields replaced. */
+const download = (fields: Partial<Downloads.DownloadItem> & { finalUrl?: string } = {}): Downloads.DownloadItem => ({
+  id: 7,
+  url: 'https://example.com/invite.ics',
+  filename: '',
+  incognito: false,
+  ...fields
+} as Downloads.DownloadItem);
+
+/** Chrome's onDeterminingFilename in the mock, which the polyfill types leave out. */
+const determiningFilenameMock = (): { addListener: ReturnType<typeof vi.fn> } =>
+  (browser.downloads as unknown as { onDeterminingFilename: { addListener: ReturnType<typeof vi.fn> } })
+    .onDeterminingFilename;
 
 // Fixed clock so stored expiry times can be checked exactly
 const NOW = new Date('2026-01-01T12:00:00Z').getTime();
@@ -17,6 +46,11 @@ const REDIRECT_URL = 'https://extension-id.chromiumapp.org/';
 describe('background', () => {
   let onMessage: MessageListener;
   let onIconClick: ClickListener;
+  let onInstalled: () => void;
+  let onStartup: () => void;
+  let onMenuClick: MenuClickListener;
+  let onPermissionsAdded: () => void;
+  let onDeterminingFilename: DeterminingFilenameListener;
   const sendMessage = (type: string, payload?: unknown): Promise<BackgroundResponse> | undefined =>
     onMessage({ type, payload });
 
@@ -25,6 +59,11 @@ describe('background', () => {
     await import('../../src/background');
     onMessage = vi.mocked(browser.runtime.onMessage.addListener).mock.calls[0][0] as MessageListener;
     onIconClick = vi.mocked(browser.action.onClicked.addListener).mock.calls[0][0] as ClickListener;
+    onInstalled = vi.mocked(browser.runtime.onInstalled.addListener).mock.calls[0][0] as () => void;
+    onStartup = vi.mocked(browser.runtime.onStartup.addListener).mock.calls[0][0] as () => void;
+    onMenuClick = vi.mocked(browser.contextMenus.onClicked.addListener).mock.calls[0][0] as MenuClickListener;
+    onPermissionsAdded = vi.mocked(browser.permissions.onAdded.addListener).mock.calls[0][0] as () => void;
+    onDeterminingFilename = determiningFilenameMock().addListener.mock.calls[0][0] as DeterminingFilenameListener;
   });
 
   beforeEach(() => {
@@ -287,6 +326,162 @@ describe('background', () => {
       await onIconClick();
 
       expect(console.error).toHaveBeenCalledWith('Failed to create window:', error);
+    });
+  });
+
+  describe('context menu', () => {
+    it.each([
+      ['on install', () => onInstalled()],
+      ['on browser start', () => onStartup()]
+    ])('should create the menu item %s', async (_, trigger) => {
+      trigger();
+
+      await vi.waitFor(() => expect(browser.contextMenus.create).toHaveBeenCalledWith({
+        id: 'import-calendar-link',
+        title: 'Import with Chronicler',
+        contexts: ['link'],
+        targetUrlPatterns: ['*://*/*.ics', '*://*/*.ics?*', '*://*/*.ical', '*://*/*.ical?*']
+      }));
+      expect(browser.contextMenus.removeAll).toHaveBeenCalled();
+    });
+
+    it('should ask for the site, fetch the link, and open it in the main window', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(calendarResponse());
+
+      onMenuClick({ menuItemId: 'import-calendar-link', linkUrl: 'https://example.com/cal/invite.ics' });
+
+      await vi.waitFor(() => expect(browser.windows.create).toHaveBeenCalled());
+      expect(browser.permissions.request).toHaveBeenCalledWith({ origins: ['https://example.com/*'] });
+      expect(getMockSessionStorage()).toEqual({
+        pending_import: { status: 'ready', fileName: 'invite.ics', content: CALENDAR, sourceHost: 'example.com' }
+      });
+    });
+
+    it('should ignore other menu items', () => {
+      onMenuClick({ menuItemId: 'something-else', linkUrl: 'https://example.com/invite.ics' });
+
+      expect(browser.permissions.request).not.toHaveBeenCalled();
+    });
+
+    it('should show an error without fetching when access is refused', async () => {
+      vi.mocked(browser.permissions.request).mockResolvedValueOnce(false);
+
+      onMenuClick({ menuItemId: 'import-calendar-link', linkUrl: 'https://example.com/invite.ics' });
+
+      await vi.waitFor(() => expect(browser.windows.create).toHaveBeenCalled());
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(getMockSessionStorage()).toEqual({
+        pending_import: { status: 'error', message: 'Chronicler needs access to example.com to import this link.' }
+      });
+    });
+
+    it('should show the error when the fetch fails', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce({ ...calendarResponse(), ok: false, status: 500 } as Response);
+
+      onMenuClick({ menuItemId: 'import-calendar-link', linkUrl: 'https://example.com/invite.ics' });
+
+      await vi.waitFor(() => expect(browser.windows.create).toHaveBeenCalled());
+      expect(getMockSessionStorage()).toEqual({
+        pending_import: { status: 'error', message: 'example.com returned an error (500) for this calendar file.' }
+      });
+    });
+
+    it('should show an error when the file is too large to store', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(calendarResponse());
+      vi.mocked(browser.storage.session.set).mockRejectedValueOnce(new Error('QUOTA_BYTES quota exceeded'));
+
+      onMenuClick({ menuItemId: 'import-calendar-link', linkUrl: 'https://example.com/invite.ics' });
+
+      await vi.waitFor(() => expect(browser.windows.create).toHaveBeenCalled());
+      expect(getMockSessionStorage()).toEqual({
+        pending_import: {
+          status: 'error',
+          message: 'This calendar file is too large to open from a link. Download it and drop it here instead.'
+        }
+      });
+    });
+  });
+
+  describe('downloads in Chrome', () => {
+    /** Runs the listener and waits for it to call suggest(). */
+    const determine = async (item: Downloads.DownloadItem): Promise<boolean> => {
+      const suggest = vi.fn();
+      const returned = onDeterminingFilename(item, suggest);
+      await vi.waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+      return returned;
+    };
+
+    beforeEach(() => {
+      setMockStorage({ intercept_downloads: true });
+    });
+
+    it('should fetch the file, cancel the download, and open the main window', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(calendarResponse());
+
+      // true tells Chrome that suggest() is called later
+      expect(await determine(download())).toBe(true);
+      expect(browser.downloads.cancel).toHaveBeenCalledWith(7);
+      expect(browser.downloads.erase).toHaveBeenCalledWith({ id: 7 });
+      expect(browser.windows.create).toHaveBeenCalled();
+      expect(getMockSessionStorage()).toEqual({
+        pending_import: { status: 'ready', fileName: 'invite.ics', content: CALENDAR, sourceHost: 'example.com' }
+      });
+    });
+
+    it('should fetch the URL after redirects', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(calendarResponse());
+
+      await determine(download({ url: 'https://example.com/r/1', finalUrl: 'https://cdn.example.com/invite.ics' }));
+
+      expect(global.fetch).toHaveBeenCalledWith('https://cdn.example.com/invite.ics', { credentials: 'include' });
+    });
+
+    it('should leave the download alone when the setting is off', async () => {
+      setMockStorage({ intercept_downloads: false });
+
+      await determine(download());
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(browser.downloads.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should leave the download alone when the fetch fails', async () => {
+      vi.mocked(global.fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+      await determine(download());
+
+      expect(browser.downloads.cancel).not.toHaveBeenCalled();
+      expect(browser.windows.create).not.toHaveBeenCalled();
+      expect(getMockSessionStorage()).toEqual({});
+    });
+
+    it('should leave the download alone when the file cannot be stored', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(calendarResponse());
+      vi.mocked(browser.storage.session.set).mockRejectedValueOnce(new Error('QUOTA_BYTES quota exceeded'));
+
+      await determine(download());
+
+      expect(browser.downloads.cancel).not.toHaveBeenCalled();
+      expect(browser.windows.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['not a calendar file', download({ url: 'https://example.com/report.pdf', mime: 'application/pdf' })],
+      ['a blob: URL', download({ url: 'blob:https://example.com/1234', mime: 'text/calendar' })],
+      ['incognito', download({ incognito: true })],
+      ['started by an extension', download({ byExtensionId: 'other-extension' })]
+    ])('should skip a download that is %s', async (_, item) => {
+      await determine(item);
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(browser.downloads.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should not add the listeners again when a permission is granted', () => {
+      onPermissionsAdded();
+
+      expect(determiningFilenameMock().addListener).not.toHaveBeenCalled();
+      expect(browser.downloads.onCreated.addListener).not.toHaveBeenCalled();
     });
   });
 });

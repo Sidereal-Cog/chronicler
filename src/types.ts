@@ -70,6 +70,16 @@ export interface Calendar {
   primary?: boolean;
 }
 
+/**
+ * A calendar file from a link (the right-click menu or a caught download),
+ * passed from the background script to the main window in
+ * browser.storage.session. `error` carries a message to show when the file
+ * couldn't be fetched.
+ */
+export type PendingImport =
+  | { status: 'ready'; fileName: string; content: string; sourceHost: string }
+  | { status: 'error'; message: string };
+
 export interface BackgroundMessage {
   type: 'IMPORT_EVENTS' | 'GET_AUTH_TOKEN' | 'CLEAR_AUTH' | 'CHECK_AUTH_STATUS' | 'GET_USER_PROFILE' | 'GET_CALENDARS';
   payload?: unknown;

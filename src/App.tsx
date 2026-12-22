@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, CheckCircle, XCircle, AlertCircle, Loader, Settings, LogOut } from 'lucide-react';
 import { parseICSFile } from './utils/icsParser';
 import { importEventsToCalendar, detectDuplicates, AuthError } from './utils/googleCalendar';
-import { getAuthToken, checkAuthStatus, getDefaultCalendar, clearAuth } from './utils/browserApi';
+import { getAuthToken, checkAuthStatus, getDefaultCalendar, clearAuth, takePendingImport } from './utils/browserApi';
 import { LoginScreen } from './components/LoginScreen';
 import type { ImportStatus, ParsedICS, ImportResult, AuthState } from './types';
 import browser from 'webextension-polyfill';
@@ -20,6 +20,8 @@ export const App = () => {
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importAbortRef = useRef<AbortController | null>(null);
+  // Set once this window has looked for a file sent from a link
+  const pendingImportCheckedRef = useRef(false);
 
   // Check auth status and load default calendar on component mount
   useEffect(() => {
@@ -79,7 +81,13 @@ export const App = () => {
     }
   }, []);
 
-  const handleFile = async (file: File): Promise<void> => {
+  /**
+   * Validates and parses a calendar file, then shows how many events it has.
+   *
+   * @param sourceHost - The site a file from a link came from, named in the
+   *   status message.
+   */
+  const handleFile = async (file: File, sourceHost?: string): Promise<void> => {
     try {
       // Reset state
       setParsedData(null);
@@ -126,7 +134,7 @@ export const App = () => {
 
       setStatus({
         status: 'idle',
-        message: `Found ${parsed.totalEvents} event${parsed.totalEvents !== 1 ? 's' : ''} in ${parsed.fileName}`
+        message: `Found ${parsed.totalEvents} event${parsed.totalEvents !== 1 ? 's' : ''} in ${parsed.fileName}${sourceHost ? ` from ${sourceHost}` : ''}`
       });
     } catch (error) {
       console.error('Error handling file:', error);
@@ -136,6 +144,39 @@ export const App = () => {
       });
     }
   };
+
+  // Load a file sent from a link by the right-click menu or a caught download.
+  // It waits until the user is signed in, so the file isn't lost behind the
+  // sign-in screen.
+  //
+  // takePendingImport removes the file as it reads it, so this runs once per
+  // window, guarded by a ref rather than a cancelled flag in a cleanup
+  // function. Under StrictMode the effect runs, is cleaned up, and runs again
+  // on the same component. A cancelled flag would discard the file the first
+  // run took, and the second run would find nothing. There's no subscription
+  // or timer to clean up.
+  useEffect(() => {
+    if (authState !== 'authenticated' || pendingImportCheckedRef.current) {
+      return;
+    }
+    pendingImportCheckedRef.current = true;
+
+    const loadPendingImport = async (): Promise<void> => {
+      try {
+        const pending = await takePendingImport();
+        if (pending?.status === 'ready') {
+          const file = new File([pending.content], pending.fileName, { type: 'text/calendar' });
+          await handleFile(file, pending.sourceHost);
+        } else if (pending?.status === 'error') {
+          setStatus({ status: 'error', message: pending.message });
+        }
+      } catch (error) {
+        console.error('Error loading the file from a link:', error);
+      }
+    };
+
+    loadPendingImport();
+  }, [authState]);
 
   const handleCheckDuplicates = async (): Promise<void> => {
     if (!parsedData) return;

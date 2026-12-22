@@ -3,6 +3,8 @@ import '@testing-library/jest-dom/vitest';
 
 // Mock storage for tests
 const mockStorage: Record<string, unknown> = {};
+// browser.storage.session, kept apart from local like the real areas
+const mockSessionStorage: Record<string, unknown> = {};
 
 // Mock webextension-polyfill
 vi.mock('webextension-polyfill', () => ({
@@ -37,6 +39,19 @@ vi.mock('webextension-polyfill', () => ({
           Object.keys(mockStorage).forEach(key => delete mockStorage[key]);
           return Promise.resolve();
         })
+      },
+      session: {
+        get: vi.fn((key: string) => Promise.resolve(
+          key in mockSessionStorage ? { [key]: mockSessionStorage[key] } : {}
+        )),
+        set: vi.fn((items: Record<string, unknown>) => {
+          Object.assign(mockSessionStorage, items);
+          return Promise.resolve();
+        }),
+        remove: vi.fn((key: string) => {
+          delete mockSessionStorage[key];
+          return Promise.resolve();
+        })
       }
     },
     tabs: {
@@ -66,6 +81,9 @@ vi.mock('webextension-polyfill', () => ({
       onInstalled: {
         addListener: vi.fn()
       },
+      onStartup: {
+        addListener: vi.fn()
+      },
       openOptionsPage: vi.fn().mockResolvedValue(undefined),
       getManifest: vi.fn(() => ({ version: '9.8.7' })),
       getURL: vi.fn((path: string) => `chrome-extension://test/${path}`)
@@ -77,6 +95,34 @@ vi.mock('webextension-polyfill', () => ({
     },
     windows: {
       create: vi.fn(() => Promise.resolve({}))
+    },
+    contextMenus: {
+      removeAll: vi.fn(() => Promise.resolve()),
+      create: vi.fn(() => 'import-calendar-link'),
+      onClicked: {
+        addListener: vi.fn()
+      }
+    },
+    permissions: {
+      request: vi.fn(() => Promise.resolve(true)),
+      contains: vi.fn(() => Promise.resolve(true)),
+      remove: vi.fn(() => Promise.resolve(true)),
+      onAdded: {
+        addListener: vi.fn()
+      }
+    },
+    // Present as though the optional permission were granted. onDeterminingFilename
+    // is Chrome's; delete it from the mock before importing the background
+    // script to test the Firefox path.
+    downloads: {
+      cancel: vi.fn(() => Promise.resolve()),
+      erase: vi.fn(() => Promise.resolve([])),
+      onCreated: {
+        addListener: vi.fn()
+      },
+      onDeterminingFilename: {
+        addListener: vi.fn()
+      }
     },
     sidePanel: {
       open: vi.fn(() => Promise.resolve()),
@@ -208,9 +254,10 @@ global.fetch = vi.fn((url: string | URL | Request) => {
   } as Response);
 }) as unknown as typeof fetch;
 
-// Helper to clear mock storage between tests
+// Helper to clear mock storage, local and session, between tests
 export const clearMockStorage = () => {
   Object.keys(mockStorage).forEach(key => delete mockStorage[key]);
+  Object.keys(mockSessionStorage).forEach(key => delete mockSessionStorage[key]);
 };
 
 // Helper to set mock storage data
@@ -220,3 +267,10 @@ export const setMockStorage = (data: Record<string, unknown>) => {
 
 // Helper to get current mock storage
 export const getMockStorage = () => ({ ...mockStorage });
+
+// Helpers to set and read browser.storage.session
+export const setMockSessionStorage = (data: Record<string, unknown>) => {
+  Object.assign(mockSessionStorage, data);
+};
+
+export const getMockSessionStorage = () => ({ ...mockSessionStorage });

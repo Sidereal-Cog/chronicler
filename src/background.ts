@@ -1,8 +1,13 @@
 import browser from 'webextension-polyfill';
-import type { BackgroundMessage, BackgroundResponse, StoredAuth } from './types';
-import type { Manifest } from 'webextension-polyfill';
+import type { BackgroundMessage, BackgroundResponse, PendingImport, StoredAuth } from './types';
+import type { Downloads, Manifest } from 'webextension-polyfill';
+import { fetchCalendarFile, isCalendarDownload, isHttpUrl } from './utils/calendarFetch';
+import { INTERCEPT_DOWNLOADS_KEY, PENDING_IMPORT_KEY } from './utils/browserApi';
 
-// Background service worker for handling OAuth and API requests
+// Background service worker (an event page in Firefox). Opens the main window,
+// handles OAuth and Google API messages, and brings .ics files from links into
+// the main window: from the right-click menu, and from downloads when that
+// setting is on.
 
 // Extended manifest type that includes Chrome's oauth2 field
 interface ManifestWithOAuth2 extends Manifest.WebExtensionManifest {
@@ -20,15 +25,17 @@ const TOKEN_EXPIRES_AT_KEY = 'token_expires_at';
 // doesn't expire partway through a duplicate check or an import
 const TOKEN_EXPIRY_MARGIN_MS = 60 * 1000;
 
+// ID of the "Import with Chronicler" item in the link context menu
+const CONTEXT_MENU_ID = 'import-calendar-link';
+
+// Links the menu item appears on: a path ending in .ics or .ical, with or
+// without a query string. "*" as the scheme matches http and https.
+const CALENDAR_LINK_PATTERNS = ['*://*/*.ics', '*://*/*.ics?*', '*://*/*.ical', '*://*/*.ical?*'];
+
 console.log('Chronicler background service worker loaded');
 
-// Handle installation
-browser.runtime.onInstalled.addListener(() => {
-  console.log('Chronicler extension installed');
-});
-
-// Handle extension icon clicks - open in new window
-browser.action.onClicked.addListener(async () => {
+/** Opens the main page in a popup window. Logs, rather than throws, on failure. */
+async function openMainWindow(): Promise<void> {
   try {
     await browser.windows.create({
       url: browser.runtime.getURL('index.html'),
@@ -40,6 +47,221 @@ browser.action.onClicked.addListener(async () => {
   } catch (error) {
     console.error('Failed to create window:', error);
   }
+}
+
+/**
+ * Creates the "Import with Chronicler" item for links to .ics files. It runs on
+ * install and on every browser start: Firefox doesn't always keep menu items
+ * across restarts, and removing them first stops Chrome from rejecting a
+ * duplicate ID.
+ */
+async function setupContextMenu(): Promise<void> {
+  try {
+    await browser.contextMenus.removeAll();
+    browser.contextMenus.create({
+      id: CONTEXT_MENU_ID,
+      title: 'Import with Chronicler',
+      contexts: ['link'],
+      targetUrlPatterns: CALENDAR_LINK_PATTERNS
+    });
+  } catch (error) {
+    console.error('Failed to create the context menu:', error);
+  }
+}
+
+/**
+ * Saves a file or error for the main window to pick up with takePendingImport.
+ *
+ * @returns false when it couldn't be saved, for example when the file is
+ *   larger than Chrome's session storage quota.
+ */
+async function storePendingImport(pending: PendingImport): Promise<boolean> {
+  try {
+    await browser.storage.session.set({ [PENDING_IMPORT_KEY]: pending });
+    return true;
+  } catch (error) {
+    console.error('Failed to store the calendar file:', error);
+    return false;
+  }
+}
+
+/**
+ * Handles "Import with Chronicler" on a link: asks for access to the link's
+ * site, fetches the file, and opens the main window with it, or with an error
+ * message when any step fails.
+ */
+async function importFromLink(url: string): Promise<void> {
+  let pending: PendingImport;
+
+  try {
+    if (!isHttpUrl(url)) {
+      throw new Error('Chronicler can only import links that start with http or https.');
+    }
+    const { origin, hostname } = new URL(url);
+
+    // This must be the first await: the browser only shows the prompt while
+    // handling the menu click. A site already granted resolves without one.
+    const granted = await browser.permissions.request({ origins: [`${origin}/*`] });
+    if (!granted) {
+      throw new Error(`Chronicler needs access to ${hostname} to import this link.`);
+    }
+
+    pending = { status: 'ready', ...(await fetchCalendarFile(url)) };
+  } catch (error) {
+    pending = {
+      status: 'error',
+      message: error instanceof Error ? error.message : 'Failed to import the link'
+    };
+  }
+
+  if (!(await storePendingImport(pending)) && pending.status === 'ready') {
+    await storePendingImport({
+      status: 'error',
+      message: 'This calendar file is too large to open from a link. Download it and drop it here instead.'
+    });
+  }
+
+  await openMainWindow();
+}
+
+/** Returns whether the "Open .ics downloads in Chronicler" setting is on. */
+async function isDownloadInterceptionOn(): Promise<boolean> {
+  const result = await browser.storage.local.get(INTERCEPT_DOWNLOADS_KEY);
+  return result[INTERCEPT_DOWNLOADS_KEY] === true;
+}
+
+/** A download as Chrome reports it, which adds the URL after redirects. */
+type DownloadInfo = Downloads.DownloadItem & { finalUrl?: string };
+
+/** Chrome's downloads.onDeterminingFilename, which the polyfill types leave out. */
+interface DeterminingFilenameEvent {
+  addListener(callback: (item: DownloadInfo, suggest: () => void) => boolean): void;
+}
+
+/**
+ * Returns the downloads API, or undefined until the optional downloads
+ * permission is granted. The polyfill types always include it.
+ */
+function getDownloadsApi(): Downloads.Static | undefined {
+  return (browser as unknown as { downloads?: Downloads.Static }).downloads;
+}
+
+/** Returns Chrome's onDeterminingFilename event, or undefined in Firefox. */
+function getOnDeterminingFilename(downloads: Downloads.Static): DeterminingFilenameEvent | undefined {
+  return (downloads as unknown as { onDeterminingFilename?: DeterminingFilenameEvent }).onDeterminingFilename;
+}
+
+/**
+ * Decides whether to take a download and, if so, fetches the file, cancels the
+ * download, and opens the main window with the file.
+ *
+ * The file is fetched before the download is cancelled. If anything fails, the
+ * download is left alone, so the user never loses a file.
+ *
+ * Skipped downloads:
+ *   - the setting is off
+ *   - not a calendar file
+ *   - not http(s), such as blob: and data: URLs, which an extension can't fetch
+ *   - incognito
+ *   - started by an extension, including any that manage downloads
+ *
+ * @returns Whether the download was taken. Never rejects.
+ */
+async function interceptDownload(item: DownloadInfo): Promise<boolean> {
+  const downloads = getDownloadsApi();
+  const url = item.finalUrl || item.url;
+
+  if (!downloads || item.incognito || item.byExtensionId !== undefined
+    || !isHttpUrl(url) || !isCalendarDownload(item)) {
+    return false;
+  }
+
+  try {
+    if (!(await isDownloadInterceptionOn())) {
+      return false;
+    }
+
+    const file = await fetchCalendarFile(url);
+    if (!(await storePendingImport({ status: 'ready', ...file }))) {
+      return false;
+    }
+
+    try {
+      await downloads.cancel(item.id);
+      await downloads.erase({ id: item.id });
+    } catch (error) {
+      // In Firefox a small file can finish before it's cancelled. Keep it, and
+      // open it in Chronicler anyway.
+      console.log('Calendar download finished before it could be cancelled:', error);
+    }
+
+    await openMainWindow();
+    return true;
+  } catch (error) {
+    console.log('Leaving the calendar download as it is:', error);
+    return false;
+  }
+}
+
+// Set when the download listeners are added, so they're never added twice
+let downloadListenersAdded = false;
+
+/**
+ * Listens for downloads once the optional downloads permission is granted.
+ *
+ * Chrome's onDeterminingFilename holds the download until suggest() is called,
+ * so the file can be fetched before deciding. Firefox has no such event, so
+ * onCreated handles the download while it's already running.
+ */
+function addDownloadListeners(): void {
+  const downloads = getDownloadsApi();
+  if (!downloads || downloadListenersAdded) {
+    return;
+  }
+  downloadListenersAdded = true;
+
+  const onDeterminingFilename = getOnDeterminingFilename(downloads);
+  if (onDeterminingFilename) {
+    onDeterminingFilename.addListener((item, suggest) => {
+      // With no arguments, suggest() keeps the browser's own file name. It's
+      // called even for a cancelled download, which Chrome otherwise waits on.
+      void interceptDownload(item).finally(() => suggest());
+      // Tells Chrome that suggest() will be called later
+      return true;
+    });
+  } else {
+    downloads.onCreated.addListener((item: DownloadInfo) => {
+      void interceptDownload(item);
+    });
+  }
+}
+
+// Handle installation and browser start
+browser.runtime.onInstalled.addListener(() => {
+  console.log('Chronicler extension installed');
+  void setupContextMenu();
+});
+
+browser.runtime.onStartup.addListener(() => {
+  void setupContextMenu();
+});
+
+// Handle extension icon clicks - open in new window
+browser.action.onClicked.addListener(openMainWindow);
+
+// Handle "Import with Chronicler" on a link
+browser.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId === CONTEXT_MENU_ID && info.linkUrl) {
+    void importFromLink(info.linkUrl);
+  }
+});
+
+// Listeners must be added at the top level, while the service worker starts,
+// for Chrome to wake it for a download. When the permission is granted later,
+// they're added then instead.
+addDownloadListeners();
+browser.permissions.onAdded.addListener(() => {
+  addDownloadListeners();
 });
 
 // Handle messages from popup

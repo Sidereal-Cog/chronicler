@@ -7,6 +7,7 @@ A browser extension that imports calendar files into Google Calendar via drag-an
 ## Features
 
 - **Drag & Drop Interface**: Simply drag an .ics file into the extension popup
+- **Import from Links**: Right-click a link to an .ics file and choose Import with Chronicler, or turn on Open .ics downloads in Chronicler in Settings
 - **Google Calendar Integration**: Automatically imports events to your Google Calendar
 - **Progress Tracking**: Real-time progress updates during import
 - **Error Handling**: Clear error messages and partial import support
@@ -161,6 +162,7 @@ chronicler/
 │   └── utils/
 │       ├── browserApi.ts        # Browser API wrappers
 │       ├── icsParser.ts         # ICS file parser
+│       ├── calendarFetch.ts     # Fetches .ics files from links
 │       └── googleCalendar.ts    # Google Calendar API
 ├── tests/                       # Unit and component tests
 ├── public/
@@ -182,6 +184,10 @@ chronicler/
 4. Click the "Import" button
 5. Authenticate with Google (first time only)
 6. Wait for the import to complete
+
+To import from a website instead, right-click a link to an .ics file and choose **Import with Chronicler**. Chronicler asks for access to that site the first time, then opens with the file loaded.
+
+To have .ics downloads open in Chronicler automatically, turn on **Open .ics downloads in Chronicler** in Settings. Chronicler fetches the file, cancels the download, and opens the file. If it can't fetch the file, the download is saved as usual.
 
 ## Testing
 
@@ -235,6 +241,12 @@ The extension requires the following permissions:
 - `storage`: Store authentication tokens
 - `identity`: OAuth authentication with Google
 - `https://www.googleapis.com/*`: Access Google Calendar API
+- `contextMenus`: The Import with Chronicler item on links to .ics files
+
+Optional permissions, asked for only when needed:
+
+- Access to a single site: The first time you import a link from that site
+- `downloads` and access to all sites: When you turn on Open .ics downloads in Chronicler, so the file can be fetched again before the download is cancelled. Turning the setting off removes both.
 
 ## Security
 
@@ -276,6 +288,9 @@ The `.env` approach is optional for managing multiple environments, not required
 - OAuth token expires after 1 hour (will re-authenticate automatically)
 - Firefox requires the extension ID to be configured in manifest
 - Firefox 140 or later is required
+- Files from links are fetched again by the extension, so some can't be imported that way and download as usual instead: files a page creates itself (`blob:` links), downloads from a form, links that only work once, and `webcal://` links
+- The right-click item only appears on links whose address ends in .ics or .ical
+- In Firefox, a very small file can finish downloading before Chronicler cancels it. Chronicler still opens it, and the copy stays in Downloads
 
 ## Troubleshooting
 

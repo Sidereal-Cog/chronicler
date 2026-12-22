@@ -9,6 +9,8 @@ import {
   getDefaultCalendar,
   getAuthToken,
   getExtensionVersion,
+  getDownloadInterception,
+  setDownloadInterception,
 } from '../utils/browserApi';
 import browser from 'webextension-polyfill';
 
@@ -20,6 +22,8 @@ const Options = () => {
   const [calendars, setCalendars] = useState<Calendar[]>([]);
   const [selectedCalendar, setSelectedCalendar] = useState<string>('primary');
   const [error, setError] = useState<string | null>(null);
+  // Whether .ics downloads open in Chronicler
+  const [interceptDownloads, setInterceptDownloads] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -42,6 +46,13 @@ const Options = () => {
       const primaryCal = cals.find(c => c.primary === true);
       setSelectedCalendar(defaultCal || primaryCal?.id || 'primary');
       setIsAuthenticated(true);
+
+      // Loaded on its own so a permissions error doesn't hide the whole page
+      try {
+        setInterceptDownloads(await getDownloadInterception());
+      } catch (interceptionError) {
+        console.error('Error reading the download setting:', interceptionError);
+      }
     } catch (err) {
       // Check if error is authentication-related
       const errorMessage = err instanceof Error ? err.message : 'Failed to load data';
@@ -91,6 +102,24 @@ const Options = () => {
     }
   };
 
+  /**
+   * Turns "Open .ics downloads in Chronicler" on or off. Turning it on shows
+   * the browser's permission prompt, so nothing may be awaited before
+   * setDownloadInterception.
+   */
+  const handleInterceptDownloadsChange = async (enabled: boolean) => {
+    setError(null);
+    try {
+      const isOn = await setDownloadInterception(enabled);
+      setInterceptDownloads(isOn);
+      if (enabled && !isOn) {
+        setError('Chronicler needs access to your downloads and to all sites to open .ics downloads, so the setting is still off.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change the download setting');
+    }
+  };
+
   const handleClearData = async () => {
     if (!confirm('Are you sure you want to clear all extension data? This will sign you out.')) {
       return;
@@ -98,6 +127,8 @@ const Options = () => {
 
     try {
       await browser.storage.local.clear();
+      // Clearing storage also turns off the download setting
+      setInterceptDownloads(false);
       // Reset to show login screen
       setIsAuthenticated(false);
       setUserProfile(null);
@@ -223,6 +254,32 @@ const Options = () => {
               ))}
             </select>
           </div>
+        </section>
+
+        {/* Calendar Links Section */}
+        <section className="bg-white rounded-md shadow-sm border border-sc-border p-6 mb-6">
+          <h2 className="text-xl font-semibold text-sc-text-primary mb-4">Calendar Links</h2>
+
+          <p className="text-sm text-sc-text-secondary mb-4">
+            To import a calendar from a website, right-click a link to an .ics file and choose Import with Chronicler. The first time, Chronicler asks for access to that site.
+          </p>
+
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={interceptDownloads}
+              onChange={(e) => handleInterceptDownloadsChange(e.target.checked)}
+              className="mt-1 h-4 w-4 accent-sc-blue-dark cursor-pointer"
+            />
+            <span>
+              <span className="block text-sm font-medium text-sc-text-primary">
+                Open .ics downloads in Chronicler
+              </span>
+              <span className="block text-sm text-sc-text-secondary mt-1">
+                When you download a calendar file, Chronicler opens it instead of saving it. This needs access to your downloads and to all sites, so Chronicler can fetch the file again. Files it can't fetch, such as ones a page creates itself, are saved as usual.
+              </span>
+            </span>
+          </label>
         </section>
 
         {/* Data Management Section */}

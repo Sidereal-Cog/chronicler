@@ -6,11 +6,20 @@
 
   "permissions": [
     "storage",
-    "identity"
+    "identity",
+    "contextMenus"
+  ],
+
+  "optional_permissions": [
+    "downloads"
   ],
 
   "host_permissions": [
     "https://www.googleapis.com/*"
+  ],
+
+  "optional_host_permissions": [
+    "<all_urls>"
   ],
 
   "action": {

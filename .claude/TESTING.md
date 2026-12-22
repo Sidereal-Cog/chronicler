@@ -13,7 +13,7 @@ npm test -- -t "name of test"     # One test
 
 ## Layout
 
-- `tests/unit/` - `browserApi`, `googleCalendar`, and `icsParser`
+- `tests/unit/` - `background`, `browserApi`, `calendarFetch`, `googleCalendar`, and `icsParser`. `background.firefox.test.ts` covers the Firefox download path: the background script picks its download listener when it's imported, so that file deletes `downloads.onDeterminingFilename` from the mock first.
 - `tests/components/` - `App`, `LoginScreen`, and `Options`
 - `tests/setup.ts` - Global mocks
 
@@ -27,7 +27,7 @@ npm test -- -t "name of test"     # One test
 
 `tests/setup.ts` mocks `webextension-polyfill`, `chrome`, and `fetch`.
 
-**Storage** is kept in memory. Clear it between tests:
+**Storage** is kept in memory, with `local` and `session` kept apart. `clearMockStorage` clears both. Clear it between tests:
 
 ```typescript
 import { setMockStorage, clearMockStorage, getMockStorage } from '../setup';
@@ -37,7 +37,10 @@ beforeEach(() => {
 });
 
 setMockStorage({ default_calendar: 'primary' });
+setMockSessionStorage({ pending_import: { status: 'error', message: 'Failed' } });
 ```
+
+**Optional permissions** are granted by default: `permissions.request` and `permissions.contains` resolve `true`, and `browser.downloads` exists.
 
 **Google APIs** return successful responses by default. To override one:
 

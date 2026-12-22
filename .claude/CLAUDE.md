@@ -1,6 +1,6 @@
 # Claude Instructions for Chronicler
 
-Chronicler is a Manifest V3 browser extension (Chrome, Brave, Firefox) that imports .ics calendar files into Google Calendar via drag-and-drop. It uses React 19, TypeScript, Tailwind CSS 4, Vite, ical.js, and webextension-polyfill.
+Chronicler is a Manifest V3 browser extension (Chrome, Brave, Firefox) that imports .ics calendar files into Google Calendar via drag-and-drop, or from links. It uses React 19, TypeScript, Tailwind CSS 4, Vite, ical.js, and webextension-polyfill.
 
 ## Other Docs
 
@@ -61,7 +61,7 @@ To load a build:
 src/
   App.tsx                     Main UI: drop zone, duplicate check, import
   main.tsx                    Main UI entry point
-  background.ts               Opens the main window; OAuth and Google API messages
+  background.ts               Opens the main window; OAuth and Google API messages; .ics links and downloads
   types.ts                    Shared interfaces
   index.css                   Tailwind import, @theme tokens, base styles
   components/LoginScreen.tsx  Sign-in screen
@@ -69,6 +69,7 @@ src/
   pages/options-main.tsx      Options entry point
   utils/browserApi.ts         Browser API wrappers
   utils/icsParser.ts          ICS parsing
+  utils/calendarFetch.ts      Fetches .ics files from links; recognizes calendar downloads
   utils/googleCalendar.ts     Calendar API, retries, duplicate detection
 tests/                        See TESTING.md
 public/assets/                Icons and logo
@@ -79,7 +80,10 @@ manifest-chrome.json, manifest-firefox.json
 
 - **Sign-in**: `browser.identity.launchWebAuthFlow` with the OAuth implicit flow, on both browsers. The access token is kept in `browser.storage.local`. There is no refresh token.
 - **OAuth client ID**: public, so it's safe to commit. Set it in the manifests or `.env`. The build replaces the manifest placeholder from `.env`. See the Security section of the root `README.md`.
-- **Limits**: 10 MB and 1,000 events per file, checked in `src/App.tsx`.
+- **Limits**: 10 MB and 1,000 events per file, checked in `src/App.tsx`. `src/utils/calendarFetch.ts` also checks the 10 MB limit before reading a file from a link.
+- **Files from links**: an extension can't read a downloaded file, so the background script fetches the URL again, stores the file in `browser.storage.session` under `pending_import`, and opens the main window. `App.tsx` takes it once signed in and passes it to `handleFile`. Two routes:
+  - The "Import with Chronicler" link menu item asks for access to that one site (`optional_host_permissions`).
+  - "Open .ics downloads in Chronicler" in Options is off by default. Turning it on asks for the optional `downloads` permission and `<all_urls>`, so the file can be fetched before the download is cancelled. A download that can't be fetched is left alone. Chrome uses `downloads.onDeterminingFilename`, which holds the download; Firefox uses `downloads.onCreated`.
 - **Retries**: network errors and rate limits are retried with exponential backoff in `src/utils/googleCalendar.ts`.
 - **Separate manifests**: Firefox needs `browser_specific_settings` and background scripts instead of a service worker.
 - **No Google Picker API**: it doesn't support ICS files and needs a server. The extension stays client-side.
