@@ -10,15 +10,9 @@ There's no `.env` file, and both manifests have the placeholder client ID, so si
 
 ## Bugs
 
-Both were found by reading the code and haven't been reproduced.
+### The Options page has no sign-in button when the token has expired
 
-### Sign-in runs more often than needed
-
-`handleGetAuthToken` (`src/background.ts:76`) starts Google's sign-in flow every time and never uses the stored token. Importing a file calls it twice, for the duplicate check and for the import (`src/App.tsx:147,183`). Return the stored token when there is one. The re-authentication in `src/App.tsx:236` clears the token first, so it would still get a new one.
-
-### A stale error shows after signing in again
-
-When re-authentication fails during an import, "Authentication failed. Please try signing in again." (`src/App.tsx:270`) is set just before the sign-in screen replaces the main screen. The user doesn't see it until after they sign in, when it no longer applies. Show it on the sign-in screen, and clear it in `handleLoginSuccess`.
+Found by reading the code and hasn't been reproduced. `loadData` in `src/pages/Options.tsx` only shows the sign-in button when the error contains "Not authenticated" or "authentication" (line 48). With an expired token, the profile request fails with "Failed to fetch user profile: Unauthorized", which matches neither, so the page shows that error and no way to sign in except signing out first. Treat a 401 from the profile or calendar request as signed out, for example by having `handleGetUserProfile` and `handleGetCalendars` in `src/background.ts` return "Not authenticated" for a 401.
 
 ## Testing
 
@@ -35,7 +29,7 @@ A script that creates `.ics` files for testing imports, so new test files don't 
 
 ### Cover `background.ts`
 
-It has no tests (0% of lines, measured 2026-11-30). It handles sign-in, so the 80% goal for OAuth isn't met. Cover getting, checking, and clearing the token, the profile and calendar requests, and invalid messages.
+It handles sign-in, so it has an 80% goal for OAuth. `tests/unit/background.test.ts` covers getting the token (reusing it until it expires, and storing its expiry) and clearing it. Still to cover: checking the token, the profile and calendar requests, and invalid messages. Then measure coverage.
 
 ### Re-enable the skipped `App.tsx` tests
 
@@ -45,11 +39,13 @@ It has no tests (0% of lines, measured 2026-11-30). It handles sign-in, so the 8
 - **File handling**: simulated drops don't carry the file
 - **Import flow**: depends on file handling
 
-Testing the file handler directly, or with `user.upload`, would avoid simulating drops. The cancellation and expired token tests use `user.upload`.
+For the suites that drop files, use `dropFiles` (see below). Testing the file handler directly, or with `user.upload`, would avoid simulating drops. The cancellation and expired token tests use `user.upload`.
 
-### Fix or remove the `simulateDrop` helper
+### Replace the `simulateDrop` helper
 
-The helper in `tests/components/App.test.tsx` dispatches synthetic `DragEvent`s that don't carry the file. Only the skipped suites use it (9 calls). Either make the drop carry the file, or replace the calls when those suites are re-enabled and remove the helper. Then update the note in `TESTING.md`.
+The helper in `tests/components/App.test.tsx` dispatches synthetic `DragEvent`s that don't carry the file. Only the skipped suites use it (9 calls). The cause is happy-dom, which ignores `dataTransfer` in the `DragEvent` constructor.
+
+Replace it with `dropFiles` from the `cog:browser-extension-testing` skill (`assets/helpers.ts`), which uses Testing Library's `fireEvent.drop`. A copy of `App.tsx` loaded a dropped `.ics` file and rejected a `.txt` file with it (tested 2026-11-30, outside this repo, with that skill's other mocks). The skipped suites themselves haven't been run with it. Then update the note in `TESTING.md`.
 
 ### End-to-end tests
 

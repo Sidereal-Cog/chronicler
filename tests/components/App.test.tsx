@@ -885,10 +885,18 @@ END:VCALENDAR`;
         .mockRejectedValueOnce(new Error('User closed the window'));
       vi.mocked(global.fetch).mockResolvedValue(unauthorizedResponse);
 
-      await startImport();
+      const user = await startImport();
 
       expect(await screen.findByRole('heading', { name: 'Sign in with Google' })).toBeInTheDocument();
+      expect(screen.getByText('Authentication failed. Please try signing in again.')).toBeInTheDocument();
       expect(postedSummaries()).toEqual(['One']);
+
+      // After signing in, the error no longer applies and isn't shown
+      vi.mocked(browserApi.getAuthToken).mockResolvedValue('new_token');
+      await user.click(screen.getByRole('button', { name: /Sign in with Google/i }));
+
+      expect(await screen.findByText(/Drop your .ics file here/i)).toBeInTheDocument();
+      expect(screen.queryByText('Authentication failed. Please try signing in again.')).not.toBeInTheDocument();
     });
   });
 

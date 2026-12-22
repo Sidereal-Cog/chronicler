@@ -3,16 +3,23 @@ import { useState } from 'react';
 import { getAuthToken } from '../utils/browserApi';
 
 interface LoginScreenProps {
+  /** Called after the user signs in */
   onLoginSuccess: () => void;
+  /** Why the user was signed out, such as a failed re-authentication. Shown until they try to sign in. */
+  message?: string;
 }
 
-export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
+export const LoginScreen = ({ onLoginSuccess, message }: LoginScreenProps) => {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The message from the parent applies only until the user tries to sign in
+  const [showMessage, setShowMessage] = useState(true);
+  const displayedError = error ?? (showMessage ? message : undefined);
 
   const handleLogin = async (): Promise<void> => {
     setIsLoggingIn(true);
     setError(null);
+    setShowMessage(false);
 
     try {
       await getAuthToken();
@@ -43,9 +50,9 @@ export const LoginScreen = ({ onLoginSuccess }: LoginScreenProps) => {
           </p>
 
           {/* Error Message */}
-          {error && (
+          {displayedError && (
             <div className="mb-6 p-3 bg-sc-error/8 border border-sc-error/30 rounded-md">
-              <p className="text-sm text-sc-error-text">{error}</p>
+              <p className="text-sm text-sc-error-text">{displayedError}</p>
             </div>
           )}
 

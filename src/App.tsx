@@ -16,6 +16,8 @@ export const App = () => {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [defaultCalendar, setDefaultCalendar] = useState<string>('primary');
   const [duplicateWarning, setDuplicateWarning] = useState<{ count: number; indices: number[] } | null>(null);
+  // Why the user was signed out, shown on the sign-in screen
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importAbortRef = useRef<AbortController | null>(null);
 
@@ -265,10 +267,10 @@ export const App = () => {
         } catch (clearError) {
           console.error('Clear auth error:', clearError);
         }
-        setStatus({
-          status: 'error',
-          message: 'Authentication failed. Please try signing in again.'
-        });
+        // Show the error on the sign-in screen, not in the status that stays
+        // on the main screen after signing in
+        setAuthMessage('Authentication failed. Please try signing in again.');
+        setStatus({ status: 'idle', message: '' });
         setAuthState('unauthenticated');
         return;
       }
@@ -304,13 +306,17 @@ export const App = () => {
     fileInputRef.current?.click();
   };
 
+  /** Shows the main screen after sign-in, clearing messages from before it. */
   const handleLoginSuccess = (): void => {
+    setAuthMessage(null);
+    setStatus({ status: 'idle', message: '' });
     setAuthState('authenticated');
   };
 
   const handleLogout = async (): Promise<void> => {
     try {
       await clearAuth();
+      setAuthMessage(null);
       setAuthState('unauthenticated');
       setParsedData(null);
       setImportResult(null);
@@ -357,7 +363,7 @@ export const App = () => {
 
     // Show login screen if not authenticated
     if (authState === 'unauthenticated') {
-      return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+      return <LoginScreen onLoginSuccess={handleLoginSuccess} message={authMessage ?? undefined} />;
     }
 
     // Show main drag/drop interface if authenticated

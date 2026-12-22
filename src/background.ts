@@ -1,5 +1,5 @@
 import browser from 'webextension-polyfill';
-import type { BackgroundMessage, BackgroundResponse } from './types';
+import type { BackgroundMessage, BackgroundResponse, StoredAuth } from './types';
 import type { Manifest } from 'webextension-polyfill';
 
 // Background service worker for handling OAuth and API requests
@@ -11,6 +11,14 @@ interface ManifestWithOAuth2 extends Manifest.WebExtensionManifest {
     scopes?: string[];
   };
 }
+
+// Storage keys for the sign-in token and when it expires (epoch ms)
+const ACCESS_TOKEN_KEY = 'access_token';
+const TOKEN_EXPIRES_AT_KEY = 'token_expires_at';
+
+// A stored token is only reused if it has at least this long left, so it
+// doesn't expire partway through a duplicate check or an import
+const TOKEN_EXPIRY_MARGIN_MS = 60 * 1000;
 
 console.log('Chronicler background service worker loaded');
 
@@ -73,8 +81,42 @@ browser.runtime.onMessage.addListener((message: unknown): Promise<BackgroundResp
   }
 });
 
+/**
+ * Reads the stored sign-in token and its expiry time.
+ *
+ * @returns The token and expiry, or null if either is missing or has the wrong
+ *   type. Tokens stored before expiry times were saved have no expiry, so they
+ *   return null and are never reused.
+ */
+async function getStoredAuth(): Promise<StoredAuth | null> {
+  const result = await browser.storage.local.get([ACCESS_TOKEN_KEY, TOKEN_EXPIRES_AT_KEY]);
+  const accessToken: unknown = result[ACCESS_TOKEN_KEY];
+  const expiresAt: unknown = result[TOKEN_EXPIRES_AT_KEY];
+
+  if (typeof accessToken !== 'string' || !accessToken || typeof expiresAt !== 'number') {
+    return null;
+  }
+
+  return { accessToken, expiresAt };
+}
+
+/**
+ * Returns a Google access token, starting the sign-in flow only when needed.
+ *
+ * Reuses the stored token while it has more than TOKEN_EXPIRY_MARGIN_MS left.
+ * Otherwise it opens Google's sign-in window and stores the new token and its
+ * expiry time in browser.storage.local.
+ */
 async function handleGetAuthToken(): Promise<BackgroundResponse> {
   try {
+    const storedAuth = await getStoredAuth();
+    if (storedAuth && storedAuth.expiresAt - Date.now() > TOKEN_EXPIRY_MARGIN_MS) {
+      return {
+        success: true,
+        data: storedAuth.accessToken
+      };
+    }
+
     // Get manifest to read Client ID (injected by Vite build process)
     const manifest = browser.runtime.getManifest() as ManifestWithOAuth2;
     const clientId = manifest.oauth2?.client_id;
@@ -107,10 +149,22 @@ async function handleGetAuthToken(): Promise<BackgroundResponse> {
       const urlObj = new URL(responseUrl);
       const params = new URLSearchParams(urlObj.hash.substring(1)); // Remove # and parse
       const accessToken = params.get('access_token');
+      // Lifetime of the token in seconds, about an hour for Google
+      const expiresIn = Number(params.get('expires_in'));
 
       if (accessToken) {
-        // Store token for future auth checks
-        await browser.storage.local.set({ access_token: accessToken });
+        // Store the token for later requests, with its expiry time when Google
+        // sent a valid lifetime. Without one, any older expiry is removed so
+        // the new token isn't reused.
+        if (expiresIn > 0) {
+          await browser.storage.local.set({
+            [ACCESS_TOKEN_KEY]: accessToken,
+            [TOKEN_EXPIRES_AT_KEY]: Date.now() + expiresIn * 1000
+          });
+        } else {
+          await browser.storage.local.set({ [ACCESS_TOKEN_KEY]: accessToken });
+          await browser.storage.local.remove(TOKEN_EXPIRES_AT_KEY);
+        }
 
         return {
           success: true,
@@ -137,10 +191,14 @@ async function handleGetAuthToken(): Promise<BackgroundResponse> {
   }
 }
 
+/**
+ * Signs out by removing the stored token and its expiry time, so the next
+ * GET_AUTH_TOKEN opens the sign-in window.
+ */
 async function handleClearAuth(): Promise<BackgroundResponse> {
   try {
     // With launchWebAuthFlow, we need to clear stored tokens
-    await browser.storage.local.remove('access_token');
+    await browser.storage.local.remove([ACCESS_TOKEN_KEY, TOKEN_EXPIRES_AT_KEY]);
 
     return {
       success: true

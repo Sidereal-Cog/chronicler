@@ -102,6 +102,31 @@ describe('LoginScreen', () => {
     expect(mockOnLoginSuccess).not.toHaveBeenCalled();
   });
 
+  it('should show the message passed in', async () => {
+    render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} message="Session expired" />);
+    await flushPromises();
+
+    expect(screen.getByText('Session expired')).toBeInTheDocument();
+  });
+
+  it('should replace the message passed in with a new sign-in error', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(browserApi, 'getAuthToken').mockRejectedValue(
+      new Error('Authentication failed')
+    );
+
+    render(<LoginScreen onLoginSuccess={mockOnLoginSuccess} message="Session expired" />);
+    await flushPromises();
+
+    await act(async () => {
+      await user.click(screen.getByRole('button', { name: /Sign in with Google/i }));
+    });
+    await flushPromises();
+
+    expect(await screen.findByText('Authentication failed')).toBeInTheDocument();
+    expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
+  });
+
   it('should display generic error message for unknown errors', async () => {
     const user = userEvent.setup();
     vi.spyOn(browserApi, 'getAuthToken').mockRejectedValue('Unknown error');
